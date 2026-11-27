@@ -1,0 +1,249 @@
+package hu.bkkmenetrend.core
+
+import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+val BUDAPEST: ZoneId = ZoneId.of("Europe/Budapest")
+
+/** GTFS szolgáltatási nap kezdete: dél − 12 óra (nyári időszámítás váltásakor is helyes). */
+fun serviceDayStartEpoch(epochDay: Int): Long =
+    ZonedDateTime.of(LocalDate.ofEpochDay(epochDay.toLong()), LocalTime.NOON, BUDAPEST).minusHours(12).toEpochSecond()
+
+fun nowServiceTime(nowEpochSec: Long = Instant.now().epochSecond): Pair<Int, Int> {
+    val day = Instant.ofEpochSecond(nowEpochSec).atZone(BUDAPEST).toLocalDate().toEpochDay().toInt()
+    return day to (nowEpochSec - serviceDayStartEpoch(day)).toInt()
+}
+
+/** Azonos nevű, egymáshoz közeli megállóhelyek csoportja (pl. „Deák Ferenc tér M” összes peronja). */
+class StopGroup(
+    val key: String,
+    val name: String,
+    val members: IntArray,
+    val lat: Double,
+    val lon: Double,
+    val routes: IntArray,
+    val modes: Set<Mode>,
+    val wheelchair: Boolean,
+)
+
+class Departure(
+    val stop: Int,
+    val pattern: Int,
+    val trip: Int,
+    val pos: Int,
+    val serviceDay: Int,
+    val epochSec: Long,
+    val tripId: String,
+    val routeIndex: Int,
+    val headsign: String,
+    val isLastStop: Boolean,
+    val wheelchair: Byte,
+)
+
+/** Betöltött menetrend + származtatott indexek (gyalogos átszállások, keresés, csoportok). */
+class TransitIndex(val tt: Timetable) {
+    val stops get() = tt.stops
+    val grid = StopGrid(tt.stops.lat, tt.stops.lon)
+
+    /** Gyalogos átszállási kapcsolatok: [cél, mp, cél, mp, ...] max. 400 m. */
+    val transfers: Array<IntArray> = Array(tt.stops.size) { s ->
+        val near = grid.near(tt.stops.lat[s], tt.stops.lon[s], 400.0)
+        val out = IntArray((near.size - 1).coerceAtLeast(0) * 2)
+        var k = 0
+        for ((o, d) in near) if (o != s && k < out.size) { out[k++] = o; out[k++] = Geo.walkSeconds(d).coerceAtLeast(30) }
+        if (k == out.size) out else out.copyOf(k)
+    }
+
+    /** Mintánként és pozíciónként a legkisebb/legnagyobb indulási eltolás (gyors járatkereséshez). */
+    private val minOff: Array<IntArray>
+    private val maxOff: Array<IntArray>
+
+    init {
+        minOff = Array(tt.patterns.size) { pi ->
+            val p = tt.patterns[pi]; val n = p.stops.size
+            IntArray(n) { pos -> var m = Int.MAX_VALUE; for (t in 0 until p.tripCount) m = minOf(m, tt.profiles[p.tripProfile[t]].dep[pos]); m }
+        }
+        maxOff = Array(tt.patterns.size) { pi ->
+            val p = tt.patterns[pi]; val n = p.stops.size
+            IntArray(n) { pos -> var m = 0; for (t in 0 until p.tripCount) m = maxOf(m, tt.profiles[p.tripProfile[t]].dep[pos]); m }
+        }
+    }
+
+    val groups: List<StopGroup>
+    val groupOfStop: IntArray
+
+    init {
+        val byName = HashMap<String, ArrayList<Int>>()
+        for (s in 0 until tt.stops.size) byName.getOrPut(tt.stops.names[s]) { ArrayList() } += s
+        val gs = ArrayList<StopGroup>()
+        val gos = IntArray(tt.stops.size) { -1 }
+        for ((name, list) in byName) {
+            val remaining = list.sortedBy { tt.stops.ids[it] }.toMutableList()
+            while (remaining.isNotEmpty()) {
+                val first = remaining.removeAt(0)
+                val cluster = arrayListOf(first)
+                val it = remaining.iterator()
+                while (it.hasNext()) {
+                    val o = it.next()
+                    if (cluster.any { c -> Geo.distance(tt.stops.lat[c], tt.stops.lon[c], tt.stops.lat[o], tt.stops.lon[o]) < 600 }) {
+                        cluster += o; it.remove()
+                    }
+                }
+                val members = cluster.toIntArray()
+                val routes = members.flatMap { tt.stopRoutes[it].toList() }.distinct()
+                    .sortedWith(compareBy({ tt.routes[it].sortOrder }, { tt.routes[it].shortName })).toIntArray()
+                val g = StopGroup(
+                    key = "g:" + tt.stops.ids[first],
+                    name = name,
+                    members = members,
+                    lat = members.map { tt.stops.lat[it] }.average(),
+                    lon = members.map { tt.stops.lon[it] }.average(),
+                    routes = routes,
+                    modes = routes.map { tt.routes[it].mode }.toSortedSet(),
+                    wheelchair = members.any { tt.stops.wheelchair[it].toInt() == 1 },
+                )
+                members.forEach { m -> gos[m] = gs.size }
+                gs += g
+            }
+        }
+        groups = gs
+        groupOfStop = gos
+    }
+
+    val groupByKey: Map<String, StopGroup> by lazy { groups.associateBy { it.key } }
+    private val normNames: Array<String> by lazy { Array(groups.size) { normalize(groups[it].name) } }
+
+    fun groupOf(stop: Int): StopGroup = groups[groupOfStop[stop]]
+
+    /** Megállócsoportok a közelben: (csoport, legközelebbi tagjuk távolsága méterben). */
+    fun nearbyGroups(lat: Double, lon: Double, radius: Double, limit: Int = 40): List<Pair<StopGroup, Double>> {
+        val seen = LinkedHashMap<Int, Double>()
+        for ((s, d) in grid.near(lat, lon, radius)) {
+            val g = groupOfStop[s]
+            if (tt.stopPatterns[s].isEmpty()) continue
+            if (g !in seen) seen[g] = d
+        }
+        return seen.entries.take(limit).map { groups[it.key] to it.value }
+    }
+
+    fun searchStops(query: String, limit: Int = 30): List<StopGroup> {
+        val q = normalize(query).trim()
+        if (q.isEmpty()) return emptyList()
+        val scored = ArrayList<Pair<Int, Int>>()
+        for (i in groups.indices) {
+            if (groups[i].routes.isEmpty()) continue
+            val n = normNames[i]
+            val score = when {
+                n == q -> 0
+                n.startsWith(q) -> 1
+                n.contains(" $q") || n.contains("($q") -> 2
+                n.contains(q) -> 3
+                else -> continue
+            }
+            scored += i to score
+        }
+        return scored.sortedWith(compareBy({ it.second }, { groups[it.first].name.length }, { -groups[it.first].routes.size }))
+            .distinctBy { groups[it.first].name }
+            .take(limit).map { groups[it.first] }
+    }
+
+    fun searchRoutes(query: String, limit: Int = 20): List<Int> {
+        val q = normalize(query).trim()
+        if (q.isEmpty()) return emptyList()
+        return tt.routes.indices.filter { r ->
+            val rt = tt.routes[r]
+            normalize(rt.shortName).startsWith(q) || (q.length >= 3 && normalize(rt.longName).contains(q))
+        }.sortedWith(compareBy({ if (normalize(tt.routes[it].shortName) == q) 0 else 1 }, { tt.routes[it].sortOrder }, { tt.routes[it].shortName }))
+            .take(limit)
+    }
+
+    /** Aktív-e a szolgáltatás az adott (epoch) napon. */
+    fun serviceActive(service: Int, epochDay: Int): Boolean = tt.services[service].activeOn(epochDay - tt.meta.startDay)
+
+    fun coversDay(epochDay: Int) = epochDay in tt.meta.startDay..tt.meta.endDay
+
+    /**
+     * Menetrend szerinti indulások a megadott megállókból [fromEpoch, fromEpoch+window) időablakban.
+     */
+    fun departures(stopsIn: IntArray, fromEpoch: Long, windowSec: Int, limit: Int = 60, routeFilter: Int = -1): List<Departure> {
+        val (today, _) = nowServiceTime(fromEpoch)
+        val out = ArrayList<Departure>()
+        for (day in today - 1..today + 1) {
+            if (!coversDay(day)) continue
+            val base = serviceDayStartEpoch(day)
+            val lo = (fromEpoch - base).toInt()
+            val hi = lo + windowSec
+            if (hi < 0) continue
+            for (s in stopsIn) {
+                val sp = tt.stopPatterns[s]
+                var k = 0
+                while (k < sp.size) {
+                    val pi = sp[k]; val pos = sp[k + 1]; k += 2
+                    val p = tt.patterns[pi]
+                    if (routeFilter >= 0 && p.routeIndex != routeFilter) continue
+                    if (pos == p.stops.size - 1) continue // végállomáson nem indul
+                    var t = lowerBound(p.tripStart, lo - maxOff[pi][pos])
+                    while (t < p.tripCount && p.tripStart[t] + minOff[pi][pos] < hi) {
+                        val dep = tt.tripDep(p, t, pos)
+                        if (dep in lo until hi && serviceActive(p.tripService[t], day)) {
+                            out += Departure(
+                                s, pi, t, pos, day, base + dep, p.tripIds[t], p.routeIndex, p.headsign,
+                                pos == p.stops.size - 1, p.tripWheelchair[t],
+                            )
+                        }
+                        t++
+                    }
+                }
+            }
+        }
+        out.sortBy { it.epochSec }
+        return if (out.size > limit) out.subList(0, limit) else out
+    }
+
+    /** Járatkeresés: a legkorábbi indulás a minta `pos` pozícióján `time` után (lekérdezési nap másodpercei). */
+    internal fun earliestTrip(pi: Int, pos: Int, time: Int, queryDay: Int, wheelchair: Boolean): Long {
+        val p = tt.patterns[pi]
+        var bestDep = Int.MAX_VALUE; var bestTrip = -1; var bestOff = 0
+        for (off in -1..1) {
+            val day = queryDay + off
+            if (!coversDay(day)) continue
+            val local = time - off * 86_400
+            var t = lowerBound(p.tripStart, local - maxOff[pi][pos])
+            while (t < p.tripCount) {
+                val startLimit = if (bestDep == Int.MAX_VALUE) local + MAX_WAIT_SEC - minOff[pi][pos]
+                else (bestDep - off * 86_400) - minOff[pi][pos]
+                if (p.tripStart[t] > startLimit) break
+                val dep = tt.tripDep(p, t, pos)
+                if (dep >= local && (!wheelchair || p.tripWheelchair[t].toInt() == 1) && serviceActive(p.tripService[t], day)) {
+                    val abs = dep + off * 86_400
+                    if (abs < bestDep) { bestDep = abs; bestTrip = t; bestOff = off }
+                }
+                t++
+            }
+        }
+        if (bestTrip < 0) return -1
+        return (bestTrip.toLong() shl 32) or ((bestOff + 1).toLong() and 0xFFFFFFFFL)
+    }
+
+    companion object {
+        /** Ennél többet nem várunk egy járatra (éjszaka ritka járatok miatt bőven). */
+        const val MAX_WAIT_SEC = 3 * 3600
+
+        fun lowerBound(a: IntArray, v: Int): Int {
+            var lo = 0; var hi = a.size
+            while (lo < hi) { val m = (lo + hi) ushr 1; if (a[m] < v) lo = m + 1 else hi = m }
+            return lo
+        }
+
+        fun normalize(s: String): String {
+            val n = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+            val sb = StringBuilder(n.length)
+            for (c in n) if (Character.getType(c) != Character.NON_SPACING_MARK.toInt()) sb.append(c)
+            return sb.toString()
+        }
+    }
+}
