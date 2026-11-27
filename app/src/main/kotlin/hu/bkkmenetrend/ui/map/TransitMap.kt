@@ -54,7 +54,6 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
-import org.maplibre.geojson.Polygon
 import java.io.File
 
 data class MapStop(val key: String, val name: String, val lat: Double, val lon: Double, val color: Int, val selected: Boolean = false)
@@ -80,6 +79,7 @@ private class MapHolder {
     var note: (String?) -> Unit = {}
     var lastCameraToken = Int.MIN_VALUE
     val images = HashSet<String>()
+    var lastVehicles: List<MapVehicle> = emptyList()
 }
 
 /**
@@ -101,7 +101,12 @@ fun TransitMap(
     onStopClick: (String) -> Unit = {},
     onVehicleClick: (String) -> Unit = {},
     onCameraIdle: (lat: Double, lon: Double, zoom: Double) -> Unit = { _, _, _ -> },
+    /** Az iránytű felső távolsága (teljes képernyős térképen a felső gombsor alá/mellé kerül). */
+    compassTop: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val compassTopPx = with(density) { compassTop.roundToPx() }
+    val compassRightPx = with(density) { 12.dp.roundToPx() }
     val context = LocalContext.current
     val dark = LocalDarkTheme.current
     val holder = remember { MapHolder() }
@@ -135,16 +140,18 @@ fun TransitMap(
                 map.uiSettings.isLogoEnabled = false
                 map.uiSettings.isAttributionEnabled = true
                 map.uiSettings.isCompassEnabled = true
+                map.uiSettings.setCompassMargins(0, compassTopPx, compassRightPx, 0)
                 map.uiSettings.isRotateGesturesEnabled = true
                 map.setMinZoomPreference(9.0)
                 map.cameraPosition = CameraPosition.Builder().target(LatLng(camera.lat, camera.lon)).zoom(camera.zoom).build()
                 map.addOnCameraIdleListener {
+                    update3d(holder)
                     val p = map.cameraPosition
                     p.target?.let { idle(it.latitude, it.longitude, p.zoom) }
                 }
                 map.addOnMapClickListener { point ->
                     val sp = map.projection.toScreenLocation(point)
-                    val v = map.queryRenderedFeatures(RectF(sp.x - 20, sp.y - 20, sp.x + 20, sp.y + 20), "veh-icons", "veh-roof", "veh-windows", "veh-body").firstOrNull()
+                    val v = map.queryRenderedFeatures(RectF(sp.x - 20, sp.y - 20, sp.x + 20, sp.y + 20), "veh-icons", "veh-3d-layer").firstOrNull()
                     if (v != null) { vehicleClick(v.getStringProperty("id")); return@addOnMapClickListener true }
                     val box = RectF(sp.x - 24, sp.y - 24, sp.x + 24, sp.y + 24)
                     val f = map.queryRenderedFeatures(box, "stops-circle").firstOrNull()
@@ -265,15 +272,15 @@ private fun onStyle(context: Context, h: MapHolder, style: Style, dark: Boolean,
             P.textColor(if (dark) "#E3E4E9" else "#33363D"), P.textHaloColor(if (dark) "#111318" else "#FFFFFF"), P.textHaloWidth(1.5f),
         ).withFilter(Expression.gte(Expression.zoom(), Expression.literal(15.5))))
     }
-    // Közeli nézet: 3D járműtestek (karosszéria, ablaksor, tető) a vonal színében, menetirányba fordítva.
+    // Közeli nézet: részletes 3D járműmodellek (VehicleModel) egyetlen extrúziós rétegben.
     style.addSource(GeoJsonSource("veh-3d"))
-    fun ext(id: String, base: Float, top: Float, color: Expression) = FillExtrusionLayer(id, "veh-3d").withProperties(
-        P.fillExtrusionColor(color), P.fillExtrusionBase(base), P.fillExtrusionHeight(top),
+    style.addLayer(FillExtrusionLayer("veh-3d-layer", "veh-3d").withProperties(
+        P.fillExtrusionColor(Expression.get("c")),
+        P.fillExtrusionBase(Expression.get("base")),
+        P.fillExtrusionHeight(Expression.get("top")),
         P.fillExtrusionOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15.3, 0f), Expression.stop(15.9, 1f))),
-    ).also { it.minZoom = 15.3f }
-    style.addLayer(ext("veh-body", 0.35f, 2.1f, Expression.get("color")))
-    style.addLayer(ext("veh-windows", 2.1f, 2.9f, Expression.literal("#1C2530")))
-    style.addLayer(ext("veh-roof", 2.9f, 3.3f, Expression.get("roof")))
+        P.fillExtrusionVerticalGradient(true),
+    ).also { it.minZoom = 15.3f })
     style.addLayer(SymbolLayer("veh-icons", "vehicles").withProperties(
         P.iconImage(Expression.get("img")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
@@ -335,15 +342,8 @@ private fun applyData(
         }
     }
     (style.getSource("vehicles") as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(feats))
-    (style.getSource("veh-3d") as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(
-        vehicles.filter { it.mode != Mode.METRO }.map { v ->
-            Feature.fromGeometry(vehicleFootprint(v)).apply {
-                addStringProperty("id", v.id)
-                addStringProperty("color", colorHex(v.color))
-                addStringProperty("roof", colorHex(darken(v.color)))
-            }
-        },
-    ))
+    h.lastVehicles = vehicles
+    update3d(h)
     (style.getSource("me") as? GeoJsonSource)?.setGeoJson(
         FeatureCollection.fromFeatures(listOfNotNull(me?.let { Feature.fromGeometry(Point.fromLngLat(it.second, it.first)) })),
     )
@@ -428,23 +428,25 @@ private fun darken(c: Int): Int {
     return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 }
 
-/** A jármű alaprajza méterben, a menetirányba (bearing) forgatva. */
-private fun vehicleFootprint(v: MapVehicle): Polygon {
-    val length = when (v.mode) {
-        Mode.TRAM -> 30.0
-        Mode.SUBURBAN_RAIL, Mode.RAIL -> 45.0
-        Mode.FERRY -> 25.0
-        Mode.TROLLEY -> 18.0
-        else -> 12.0
-    }
-    val width = 2.55
-    val th = Math.toRadians((v.bearing ?: 0f).toDouble())
-    val fx = kotlin.math.sin(th); val fy = kotlin.math.cos(th) // előre (kelet, észak)
-    val rx = kotlin.math.cos(th); val ry = -kotlin.math.sin(th) // jobbra
-    val mLat = 111_320.0; val mLon = 111_320.0 * kotlin.math.cos(Math.toRadians(v.lat))
-    fun pt(f: Double, r: Double) = Point.fromLngLat(v.lon + (fx * f + rx * r) / mLon, v.lat + (fy * f + ry * r) / mLat)
-    val hl = length / 2; val hw = width / 2
-    // az eleje kicsit keskenyebb: így felülről is látszik a menetirány
-    val ring = listOf(pt(hl, -hw * 0.75), pt(hl - 1.0, -hw), pt(-hl, -hw), pt(-hl, hw), pt(hl - 1.0, hw), pt(hl, hw * 0.75), pt(hl, -hw * 0.75))
-    return Polygon.fromLngLats(listOf(ring))
+/**
+ * A részletes 3D modellek csak közelről (≥15-ös nagyítás) és csak a képernyő környékén
+ * lévő járművekre készülnek, így sok jármű esetén is gyors marad a térkép.
+ */
+private fun update3d(h: MapHolder) {
+    val map = h.map ?: return
+    val style = h.style ?: return
+    if (!style.isFullyLoaded) return
+    val src = style.getSource("veh-3d") as? GeoJsonSource ?: return
+    val cam = map.cameraPosition
+    val target = cam.target
+    if (cam.zoom < 15.0 || target == null) { src.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>())); return }
+    val radius = if (cam.zoom >= 17) 700.0 else 1500.0
+    val feats = h.lastVehicles.asSequence()
+        .filter { it.mode != Mode.METRO }
+        .map { it to hu.bkkmenetrend.core.Geo.distance(it.lat, it.lon, target.latitude, target.longitude) }
+        .filter { it.second < radius }
+        .sortedBy { it.second }.take(80)
+        .flatMap { (v, _) -> VehicleModel.build(v.id, v.lat, v.lon, v.bearing, v.mode, colorHex(v.color), colorHex(darken(v.color))).asSequence() }
+        .toList()
+    src.setGeoJson(FeatureCollection.fromFeatures(feats))
 }

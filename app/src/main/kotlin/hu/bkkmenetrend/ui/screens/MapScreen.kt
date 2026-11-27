@@ -120,6 +120,10 @@ fun MapScreen(nav: Nav, settings: Settings) {
                 onStopClick = { nav.to(Dest.stop(it)) },
                 onVehicleClick = { id -> if (t.tripLocator.containsKey(id)) nav.to(Dest.trip(id)) },
                 onCameraIdle = { lat, lon, z -> center = lat to lon; zoom = z },
+                // állapotsor + a felső gombsor magassága: az iránytű a gombok mellé, jobbra kerül
+                compassTop = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(this).toDp()
+                } + 16.dp,
             )
         }
         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(12.dp).fillMaxWidth()) {
