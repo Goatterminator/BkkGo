@@ -72,8 +72,8 @@ private class Obj(var z: Float, val lane: Int, val kind: Kind, val color: Color,
 private class Building(var z: Float, val depth: Float, val height: Float, val side: Int, val tone: Float, val seed: Int)
 
 private const val LANE_W = 3.3f
-private const val CAM_H = 2.9f
-private const val PLAYER_Z = 8.5f
+private const val CAM_H = 5.6f
+private const val PLAYER_Z = 10f
 private const val FAR = 230f
 
 /** A játék teljes állapota; a Compose a `frame` számlálóra frissít. */
@@ -315,8 +315,8 @@ private fun Overlay(title: String, text: String, extra: String?, button: String,
 // ---------------------------------------------------------------- 3D kirajzolás
 
 private class Proj(val w: Float, val h: Float, val world: RunnerWorld) {
-    val f = w * 0.95f
-    val horizon = h * 0.34f
+    val f = w * 1.15f
+    val horizon = h * 0.27f
     val camX = world.laneX * 0.55f
     fun x(x: Float, z: Float) = w / 2 + (x - camX + world.curve(z)) * f / z
     fun y(y: Float, z: Float) = horizon + (CAM_H - y) * f / z
@@ -370,11 +370,11 @@ private fun DrawScope.drawWorld(world: RunnerWorld, veh: RunnerVehicle, night: B
     drawRect(if (night) Color(0xFF14161C) else Color(0xFF7D8A6E), Offset(0f, p.horizon), Size(w, h - p.horizon))
 
     // út sávokban (távolról közelre), mozgó csíkozás a sebességérzethez
-    val seg = 4f
     var z = FAR
     while (z > 1f) {
+        val seg = if (z < 24f) 2f else 4f // közel finomabb felbontás
         val z2 = z + 0.15f; val z1 = (z - seg).coerceAtLeast(1f)
-        val stripe = floor((z1 + world.dist) / seg).toInt() % 2 == 0
+        val stripe = floor((z1 + world.dist) / 4f).toInt() % 2 == 0
         val roadL = -LANE_W * 1.5f; val roadR = LANE_W * 1.5f
         val asph = fog(if (night) (if (stripe) Color(0xFF2A2D35) else Color(0xFF262930)) else (if (stripe) Color(0xFF5E636D) else Color(0xFF585D66)), z1, fogC)
         quad(Offset(p.x(roadL - 1.2f, z1), p.y(0f, z1)), Offset(p.x(roadR + 1.2f, z1), p.y(0f, z1)), Offset(p.x(roadR + 1.2f, z2), p.y(0f, z2)), Offset(p.x(roadL - 1.2f, z2), p.y(0f, z2)),
@@ -477,6 +477,13 @@ private fun DrawScope.drawWorld(world: RunnerWorld, veh: RunnerVehicle, night: B
         val len = if (veh == RunnerVehicle.TRAM) 16f else 11f
         box(p, x, PLAYER_Z, 2.55f, 2.9f, len, veh.body, shade(veh.body, 0.78f), veh.roof, 0.35f)
         val zz = PLAYER_Z
+        // oldalsó ablaksor (felülről, a tető szélén látszik) és tetőklíma
+        // csak a kamera felőli oldal látszik
+        val sd = if (x > p.camX) -1.28f else 1.28f
+        if (abs(x - p.camX) > 0.3f) quad(
+            Offset(p.x(x + sd, zz + 1f), p.y(2.35f, zz + 1f)), Offset(p.x(x + sd, zz + len - 1f), p.y(2.35f, zz + len - 1f)),
+            Offset(p.x(x + sd, zz + len - 1f), p.y(3.05f, zz + len - 1f)), Offset(p.x(x + sd, zz + 1f), p.y(3.05f, zz + 1f)), Color(0xFF1B232E))
+        box(p, x, zz + len * 0.35f, 1.3f, 0.3f, 2.2f, shade(veh.roof, 0.9f), shade(veh.roof, 0.7f), Color(0xFFDDE2E8), 3.25f)
         // hátsó ablak és lámpák
         drawRect(Color(0xFF1B232E), Offset(p.x(x - 1.0f, zz), p.y(2.9f, zz)), Size(2.0f * p.f / zz, 1.2f * p.f / zz))
         for (s in listOf(-1.0f, 0.75f)) drawRect(Color(0xFFFF3B30), Offset(p.x(x + s, zz), p.y(1.0f, zz)), Size(0.25f * p.f / zz, 0.35f * p.f / zz))

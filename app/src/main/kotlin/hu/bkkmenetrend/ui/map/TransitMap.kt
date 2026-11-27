@@ -54,6 +54,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import java.io.File
 
 data class MapStop(val key: String, val name: String, val lat: Double, val lon: Double, val color: Int, val selected: Boolean = false)
@@ -143,7 +144,7 @@ fun TransitMap(
                 }
                 map.addOnMapClickListener { point ->
                     val sp = map.projection.toScreenLocation(point)
-                    val v = map.queryRenderedFeatures(sp, "veh-icons").firstOrNull()
+                    val v = map.queryRenderedFeatures(RectF(sp.x - 20, sp.y - 20, sp.x + 20, sp.y + 20), "veh-icons", "veh-roof", "veh-windows", "veh-body").firstOrNull()
                     if (v != null) { vehicleClick(v.getStringProperty("id")); return@addOnMapClickListener true }
                     val box = RectF(sp.x - 24, sp.y - 24, sp.x + 24, sp.y + 24)
                     val f = map.queryRenderedFeatures(box, "stops-circle").firstOrNull()
@@ -264,12 +265,23 @@ private fun onStyle(context: Context, h: MapHolder, style: Style, dark: Boolean,
             P.textColor(if (dark) "#E3E4E9" else "#33363D"), P.textHaloColor(if (dark) "#111318" else "#FFFFFF"), P.textHaloWidth(1.5f),
         ).withFilter(Expression.gte(Expression.zoom(), Expression.literal(15.5))))
     }
+    // Közeli nézet: 3D járműtestek (karosszéria, ablaksor, tető) a vonal színében, menetirányba fordítva.
+    style.addSource(GeoJsonSource("veh-3d"))
+    fun ext(id: String, base: Float, top: Float, color: Expression) = FillExtrusionLayer(id, "veh-3d").withProperties(
+        P.fillExtrusionColor(color), P.fillExtrusionBase(base), P.fillExtrusionHeight(top),
+        P.fillExtrusionOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15.3, 0f), Expression.stop(15.9, 1f))),
+    ).also { it.minZoom = 15.3f }
+    style.addLayer(ext("veh-body", 0.35f, 2.1f, Expression.get("color")))
+    style.addLayer(ext("veh-windows", 2.1f, 2.9f, Expression.literal("#1C2530")))
+    style.addLayer(ext("veh-roof", 2.9f, 3.3f, Expression.get("roof")))
     style.addLayer(SymbolLayer("veh-icons", "vehicles").withProperties(
         P.iconImage(Expression.get("img")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
         P.iconPitchAlignment(if (enable3d) Property.ICON_PITCH_ALIGNMENT_MAP else Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
         P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11, 0.55f), Expression.stop(16, 1f))),
-    ))
+        // távolról a számos jelvény, közelről (3D testek mellett) elhalványul
+        P.iconOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15.6, 1f), Expression.stop(16.4, 0f))),
+    ).also { it.maxZoom = 16.4f })
     style.addLayer(CircleLayer("me-halo", "me").withProperties(P.circleRadius(16f), P.circleColor("#2F5DA8"), P.circleOpacity(0.18f)))
     style.addLayer(CircleLayer("me-dot", "me").withProperties(
         P.circleRadius(7f), P.circleColor("#2F5DA8"), P.circleStrokeColor("#FFFFFF"), P.circleStrokeWidth(2.5f),
@@ -323,6 +335,15 @@ private fun applyData(
         }
     }
     (style.getSource("vehicles") as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(feats))
+    (style.getSource("veh-3d") as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(
+        vehicles.filter { it.mode != Mode.METRO }.map { v ->
+            Feature.fromGeometry(vehicleFootprint(v)).apply {
+                addStringProperty("id", v.id)
+                addStringProperty("color", colorHex(v.color))
+                addStringProperty("roof", colorHex(darken(v.color)))
+            }
+        },
+    ))
     (style.getSource("me") as? GeoJsonSource)?.setGeoJson(
         FeatureCollection.fromFeatures(listOfNotNull(me?.let { Feature.fromGeometry(Point.fromLngLat(it.second, it.first)) })),
     )
@@ -400,4 +421,30 @@ private fun MapPlaceholder(modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         Text("Térkép", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+private fun darken(c: Int): Int {
+    val r = ((c shr 16) and 0xFF) * 82 / 100; val g = ((c shr 8) and 0xFF) * 82 / 100; val b = (c and 0xFF) * 82 / 100
+    return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+}
+
+/** A jármű alaprajza méterben, a menetirányba (bearing) forgatva. */
+private fun vehicleFootprint(v: MapVehicle): Polygon {
+    val length = when (v.mode) {
+        Mode.TRAM -> 30.0
+        Mode.SUBURBAN_RAIL, Mode.RAIL -> 45.0
+        Mode.FERRY -> 25.0
+        Mode.TROLLEY -> 18.0
+        else -> 12.0
+    }
+    val width = 2.55
+    val th = Math.toRadians((v.bearing ?: 0f).toDouble())
+    val fx = kotlin.math.sin(th); val fy = kotlin.math.cos(th) // előre (kelet, észak)
+    val rx = kotlin.math.cos(th); val ry = -kotlin.math.sin(th) // jobbra
+    val mLat = 111_320.0; val mLon = 111_320.0 * kotlin.math.cos(Math.toRadians(v.lat))
+    fun pt(f: Double, r: Double) = Point.fromLngLat(v.lon + (fx * f + rx * r) / mLon, v.lat + (fy * f + ry * r) / mLat)
+    val hl = length / 2; val hw = width / 2
+    // az eleje kicsit keskenyebb: így felülről is látszik a menetirány
+    val ring = listOf(pt(hl, -hw * 0.75), pt(hl - 1.0, -hw), pt(-hl, -hw), pt(-hl, hw), pt(hl - 1.0, hw), pt(hl, hw * 0.75), pt(hl, -hw * 0.75))
+    return Polygon.fromLngLats(listOf(ring))
 }
