@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 fun NearbyScreen(nav: Nav, settings: Settings) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val appC = appContainer()
     var showMap by rememberSaveable { mutableStateOf(false) }
     var me by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var center by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -58,7 +59,14 @@ fun NearbyScreen(nav: Nav, settings: Settings) {
 
     fun locate() = scope.launch {
         locating = true
-        LocationHelper.current(context)?.let { me = it.latitude to it.longitude; center = me; camToken++ }
+        LocationHelper.current(context)?.let { loc ->
+            me = loc.latitude to loc.longitude; center = me; camToken++
+            appC.timetable.current?.let { tt ->
+                appC.games.collectQuietly(tt.index, loc.latitude, loc.longitude)?.let { name ->
+                    android.widget.Toast.makeText(context, "🏅 Új pecsét: $name", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         locating = false
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->

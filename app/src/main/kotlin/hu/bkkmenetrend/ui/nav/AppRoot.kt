@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Newspaper
@@ -68,6 +70,10 @@ object Dest {
     const val ABOUT = "about"
     const val SEARCH = "search"
     const val APPEARANCE = "appearance"
+    const val GAMES = "games"
+    const val GAME_RUNNER = "games/runner"
+    const val GAME_QUIZ = "games/quiz"
+    const val COLLECTION = "games/collection"
     fun place(field: PlaceField) = "place/${field.name}"
     fun journey(i: Int) = "journey/$i"
     fun stop(key: String) = "stop/${Uri.encode(key)}"
@@ -93,6 +99,7 @@ private val tabs = listOf(
     Tab(Dest.HOME, "Főoldal", Icons.Outlined.Home, Icons.Filled.Home),
     Tab(Dest.MAP, "Térkép", Icons.Outlined.Map, Icons.Filled.Map),
     Tab(Dest.FAVORITES, "Kedvencek", Icons.Outlined.StarOutline, Icons.Filled.Star),
+    Tab(Dest.GAMES, "Játék", Icons.Outlined.SportsEsports, Icons.Filled.SportsEsports),
     Tab(Dest.NEWS, "Hírek", Icons.Outlined.Newspaper, Icons.Filled.Newspaper),
 )
 
@@ -154,6 +161,10 @@ fun AppRoot(settings: Settings, pendingRoute: MutableState<String?>) {
             composable(Dest.SETTINGS) { SettingsScreen(actions, settings) }
             composable(Dest.ABOUT) { AboutScreen(actions) }
             composable(Dest.SEARCH) { SearchScreen(actions) }
+            composable(Dest.GAMES) { hu.bkkmenetrend.ui.screens.games.GamesHubScreen(actions) }
+            composable(Dest.GAME_RUNNER) { hu.bkkmenetrend.ui.screens.games.RunnerGameScreen(actions) }
+            composable(Dest.GAME_QUIZ) { hu.bkkmenetrend.ui.screens.games.QuizGameScreen(actions) }
+            composable(Dest.COLLECTION) { hu.bkkmenetrend.ui.screens.games.CollectionScreen(actions, settings) }
             composable(Dest.APPEARANCE) { hu.bkkmenetrend.ui.screens.AppearanceScreen(actions, settings) }
         }
     }

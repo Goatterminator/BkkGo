@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.github.takahirom.roborazzi.captureRoboImage
 import hu.bkkmenetrend.data.ThemeMode
 import hu.bkkmenetrend.ui.map.MapSupport
@@ -117,6 +119,33 @@ class AppWalkthroughTest {
         text("Hírek").performClick()
         waitText("Nincs internetkapcsolat")
         shot("10_news_offline")
+
+        // 6b) Játékok
+        text("Játék").performClick()
+        waitText("Éjszakai járat · 3D")
+        shot("17_games_hub")
+        text("Éjszakai járat · 3D").performClick()
+        waitText("Indulás")
+        shot("18_game_runner_start")
+        text("Indulás").performClick()
+        rule.mainClock.autoAdvance = false
+        val field = rule.onNodeWithContentDescription("3D játéktér", substring = true)
+        repeat(150) { rule.mainClock.advanceTimeByFrame() }
+        field.performTouchInput { click(centerRight) }
+        repeat(220) { rule.mainClock.advanceTimeByFrame() }
+        shot("18b_game_runner_play")
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Vissza").performClick()
+        waitText("Vonalkvíz")
+        text("Vonalkvíz").performClick()
+        waitText("1. kérdés", substring = true)
+        shot("19_game_quiz")
+        rule.onNodeWithContentDescription("Vissza").performClick()
+        waitText("Megállógyűjtő")
+        text("Megállógyűjtő").performClick()
+        waitText("Pecsételés itt")
+        shot("20_collection")
+        rule.onNodeWithContentDescription("Vissza").performClick()
 
         // 7) Offline csomag
         text("Főoldal").performClick()

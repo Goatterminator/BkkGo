@@ -28,7 +28,8 @@ class ProtoReader(private val buf: ByteArray, var pos: Int = 0, private val end:
         when (wire) {
             0 -> varint()
             1 -> pos += 8
-            2 -> pos += varint().toInt()
+            // Figyelem: `pos += varint()` hibás lenne, mert a `pos` a varint beolvasása ELŐTT értékelődik ki.
+            2 -> { val len = varint().toInt(); pos += len }
             5 -> pos += 4
             else -> throw IllegalStateException("Ismeretlen wire típus: $wire")
         }

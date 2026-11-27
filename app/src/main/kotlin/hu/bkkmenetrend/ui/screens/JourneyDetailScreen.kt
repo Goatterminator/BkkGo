@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -165,6 +166,16 @@ private fun JourneyBody(nav: Nav, vm: PlannerViewModel, settings: Settings, tt: 
                             }
                         }
                     }
+                    j.transitLegs.firstOrNull()?.let { leg ->
+                        FilledTonalButton(onClick = {
+                            c.games.waiting.value = hu.bkkmenetrend.data.WaitTarget(
+                                "${t.routes[leg.routeIndex].shortName} → ${leg.headsign} · ${t.stops.names[leg.boardStop]}",
+                                Fmt.epoch(j.day, leg.depSec))
+                            nav.tab(Dest.GAMES)
+                        }) { Icon(Icons.Filled.SportsEsports, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Játék") }
+                    }
+                }
+                Row {
                     reminderMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }

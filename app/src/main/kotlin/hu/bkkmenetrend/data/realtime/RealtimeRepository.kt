@@ -71,13 +71,27 @@ class RealtimeRepository(
         Live.Error(e.message ?: "Hálózati hiba")
     }
 
+    /** Protobuf válasz előkészítése: gzip kicsomagolás, és érthető hiba, ha nem protobuf jött. */
+    private fun protobufBody(bytes: ByteArray): ByteArray {
+        if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())
+            return java.util.zip.GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
+        val head = String(bytes, 0, minOf(bytes.size, 80), Charsets.UTF_8).trimStart()
+        if (head.startsWith("{") || head.startsWith("<")) throw IOException("Váratlan válasz a szervertől: ${head.take(60)}")
+        return bytes
+    }
+
+    private fun <T> parseOrExplain(bytes: ByteArray, parse: (ByteArray) -> T): T = try { parse(bytes) } catch (e: Exception) {
+        val hex = bytes.take(8).joinToString(" ") { "%02x".format(it) }
+        throw IOException("Nem értelmezhető válasz (${bytes.size} bájt, eleje: $hex)")
+    }
+
     suspend fun vehicles(force: Boolean = false): Live<List<Vehicle>> = mutex.withLock {
         if (!connectivity.isOnline) return Live.Offline
         val k = key() ?: return Live.NoKey
         vehicleCache?.let { if (!force && System.currentTimeMillis() - it.fetchedAt < VEHICLE_CACHE_MS) return it }
         guard {
             val bytes = fetchBytes("$base/gtfs-rt/full/VehiclePositions.pb?key=$k")
-            val feed = withContext(Dispatchers.Default) { GtfsRealtimeParser.parseVehicles(bytes) }
+            val feed = withContext(Dispatchers.Default) { parseOrExplain(protobufBody(bytes), GtfsRealtimeParser::parseVehicles) }
             val now = System.currentTimeMillis() / 1000
             // Elavult pozíciókat kiszűrjük: ezek nem jelenhetnek meg „élő”-ként.
             val fresh = feed.items.filter { v ->
@@ -94,7 +108,7 @@ class RealtimeRepository(
         alertCache?.let { if (!force && System.currentTimeMillis() - it.fetchedAt < ALERT_CACHE_MS) return it }
         guard {
             val bytes = fetchBytes("$base/gtfs-rt/full/Alerts.pb?key=$k")
-            val feed = withContext(Dispatchers.Default) { GtfsRealtimeParser.parseAlerts(bytes) }
+            val feed = withContext(Dispatchers.Default) { parseOrExplain(protobufBody(bytes), GtfsRealtimeParser::parseAlerts) }
             val now = System.currentTimeMillis() / 1000
             Live.Ok(feed.items.filter { it.activeAt(now) || it.start > now }, System.currentTimeMillis())
                 .also { alertCache = it }

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.bkkmenetrend.core.Geo
 import hu.bkkmenetrend.data.Settings
 import hu.bkkmenetrend.data.realtime.Live
@@ -65,11 +66,18 @@ fun MapScreen(nav: Nav, settings: Settings) {
     var showVehicles by remember { mutableStateOf(true) }
     var vehicles by remember { mutableStateOf<List<Vehicle>>(emptyList()) }
     var liveNote by remember { mutableStateOf<String?>(null) }
+    val collectedList by c.games.collected.collectAsStateWithLifecycle(emptyList())
+    val collectedKeys = remember(collectedList) { collectedList.map { it.key }.toSet() }
 
     fun locate() = scope.launch {
         LocationHelper.current(context)?.let { l ->
             me = l.latitude to l.longitude
             token++; cam = CameraRequest(l.latitude, l.longitude, 16.0, token)
+            c.timetable.current?.let { tt ->
+                c.games.collectQuietly(tt.index, l.latitude, l.longitude)?.let { name ->
+                    android.widget.Toast.makeText(context, "🏅 Új pecsét: $name", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) locate() }
@@ -89,12 +97,13 @@ fun MapScreen(nav: Nav, settings: Settings) {
         WithTimetable { tt ->
             val t = tt.index.tt
             val radius = when { zoom >= 16 -> 600.0; zoom >= 15 -> 1000.0; zoom >= 14 -> 1600.0; else -> 0.0 }
-            val stops = remember(center, radius, tt) {
+            val stops = remember(center, radius, tt, collectedKeys) {
                 if (radius == 0.0) emptyList() else tt.index.grid.near(center.first, center.second, radius).take(400)
                     .filter { t.stopPatterns[it.first].isNotEmpty() }
                     .map { (s, _) ->
                         val g = tt.index.groupOf(s)
-                        MapStop(g.key, g.name, t.stops.lat[s], t.stops.lon[s], g.routes.firstOrNull()?.let { t.routes[it].color } ?: 0xFF2F5DA8.toInt())
+                        if (g.key in collectedKeys) MapStop(g.key, g.name, t.stops.lat[s], t.stops.lon[s], 0xFFFFB300.toInt(), selected = true)
+                        else MapStop(g.key, g.name, t.stops.lat[s], t.stops.lon[s], g.routes.firstOrNull()?.let { t.routes[it].color } ?: 0xFF2F5DA8.toInt())
                     }
             }
             val shownVehicles = remember(vehicles, center, zoom) {

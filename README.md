@@ -6,7 +6,9 @@ Natív Android-alkalmazás (Kotlin + Jetpack Compose) Budapest közösségi köz
 
 ## Letöltés (APK)
 
-**[release/BKK-Menetrend-1.0.0.apk](release/BKK-Menetrend-1.0.0.apk)** (~27 MB, Android 8.0+, ARM telefonok)
+**[release/BKK-Menetrend-1.1.0.apk](release/BKK-Menetrend-1.1.0.apk)** (~27 MB, Android 8.0+, ARM telefonok)
+
+GitHubon a fájl oldalán a **„View raw”** gombbal tölthető le. Az 1.1.0 frissítésként telepíthető az 1.0.0 fölé.
 
 Telepítés: töltsd le a telefonra, nyisd meg, és engedélyezd az „Ismeretlen forrásból származó alkalmazások telepítése” opciót a böngésződnek/fájlkezelődnek.
 
@@ -20,6 +22,10 @@ Telepítés: töltsd le a telefonra, nyisd meg, és engedélyezd az „Ismeretle
 |---|---|---|---|---|
 | ![](docs/screenshots/09_favorites.png) | ![](docs/screenshots/11_offline_package.png) | ![](docs/screenshots/13_appearance.png) | ![](docs/screenshots/15_home_dark.png) | ![](docs/screenshots/16_home_dark_large_font.png) |
 
+| Játékok | Éjszakai járat (3D) | Vonalkvíz | Megállógyűjtő |
+|---|---|---|---|
+| ![](docs/screenshots/17_games_hub.png) | ![](docs/screenshots/18b_game_runner_play.png) | ![](docs/screenshots/19_game_quiz.png) | ![](docs/screenshots/20_collection.png) |
+
 (A képernyőképek automatikus tesztből készülnek, ahol a térkép helyén szürke helyőrző látszik.)
 
 ## Funkciók
@@ -32,6 +38,11 @@ Telepítés: töltsd le a telefonra, nyisd meg, és engedélyezd az „Ismeretle
 - **Lépcsőmentes szűrő** a GTFS `wheelchair_boarding` és `wheelchair_accessible` adatai alapján.
 - **Térkép** (MapLibre + OpenFreeMap): megállók, útvonalak, élő járművek irány-nyíllal; opcionális **3D nézet** döntött kamerával és 3D épületekkel.
 - **Személyre szabás**: téma (rendszer/világos/sötét, valódi fekete), 10 kiemelőszín, sarkok, betűméret, kompakt elrendezés, hivatalos vagy egységes vonalszínek, főoldali blokkok ki-be kapcsolása.
+- **Játék fül** (offline is):
+  - **Éjszakai járat (3D)**: busszal, villamossal vagy trolival száguldasz egy kanyargós városi úton; sávváltás koppintással vagy húzással, autók és útakadályok kerülése, jegygyűjtés, utasfelvétel a valódi BKK megállóneveket viselő megállókban, egyre gyorsuló tempó, 3 élet, rekord.
+  - **Vonalkvíz**: 10 kérdés a valódi menetrendből (végállomások, megállók, vonalak).
+  - **Megállógyűjtő**: GPS-alapú „pecsét” a megállókban (80 m-en belül), arany jelölés a térképen, vonalankénti haladás, 12 kitüntetés.
+  - **Várakozás közben**: a megálló vagy útvonal oldaláról indítva visszaszámlálás fut a járat indulásáig, 1 perccel előtte rezgéses figyelmeztetéssel.
 - Egyértelmű **online/offline állapot** és az adatok utolsó frissítése mindenhol.
 
 ## Adatforrások
@@ -100,9 +111,14 @@ app/         Android: Compose UI, Room (kedvencek), DataStore (beállítások), 
              (offline csomag, emlékeztetők, forgalmi figyelés), OkHttp + saját GTFS-RT dekóder, MapLibre
 ```
 
+## Változások
+
+- **1.1.0**: Játék fül (3D Éjszakai járat, Vonalkvíz, Megállógyűjtő, visszaszámlálás). Javítva: a valós idejű adatok (forgalmi hírek, járműpozíciók) beolvasása „Csonka protobuf” hibával leállt; a dekódert a Google hivatalos GTFS-Realtime könyvtárával készült tesztüzenetek ellenőrzik.
+- **1.0.0**: első kiadás.
+
 ## Ismert korlátozások
 
-- **Valós idejű funkciók kulcs nélkül nem tesztelhetők**: a FUTÁR/GTFS-RT integráció a szabvány és a dokumentált végpontok szerint készült, de érvényes kulcs nélkül élesben nem lett kipróbálva. A FUTÁR JSON-t hibatűrően dolgozzuk fel; ha a formátum eltér, menetrendi adatok jelennek meg magyarázattal.
+- **Valós idejű funkciók**: a BKK kulcsot a szerver elfogadta (felhasználói teszt), a GTFS-Realtime dekódolás egységtesztelt. Az élő FUTÁR indulási előrejelzések formátumát a fejlesztői környezetből kulcs nélkül nem lehetett élesben ellenőrizni; eltérés esetén menetrendi adatok jelennek meg magyarázattal.
 - **Offline alaptérkép**: az OpenFreeMap tömeges előre letöltést nem kínál, ezért az app csak a megnézett területeket tárolja (max. 200 MB). Internet nélkül a megállók és vonalak a térképen ekkor is látszanak, alaptérkép nélkül. Saját vektoros **MBTiles** fájl importálható (OpenMapTiles séma, pl. Planetilerrel készített Budapest-kivágat); ez kísérleti funkció.
 - A **Google Maps** a felhasználó kérésére nem került be (bankkártyás regisztrációt igényel), és az SDK offline térképet sem kínál.
 - **Címkeresés** csak online működik (a telefon rendszer-geokódolója); megálló offline is kereshető.

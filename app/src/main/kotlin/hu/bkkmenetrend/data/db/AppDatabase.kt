@@ -11,6 +11,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "favorite_stops")
@@ -58,6 +60,41 @@ data class Reminder(
     val routeIds: String,
 )
 
+/** Begyűjtött megálló (Megállógyűjtő játék). */
+@Entity(tableName = "collected_stops")
+data class CollectedStop(
+    @PrimaryKey val key: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    /** Közlekedési módok nevei vesszővel (pl. METRO,TRAM). */
+    val modes: String,
+    val routeIds: String,
+    val firstAt: Long,
+    val lastAt: Long,
+    val visits: Int,
+)
+
+/** Játékstatisztika (legjobb pontszám, játszmák, tökéletes megállások). */
+@Entity(tableName = "game_stats")
+data class GameStat(
+    @PrimaryKey val game: String,
+    val best: Int,
+    val plays: Int,
+    val perfects: Int,
+    val lastPlayed: Long,
+)
+
+@Dao
+interface GameDao {
+    @Query("SELECT * FROM collected_stops ORDER BY lastAt DESC") fun collected(): Flow<List<CollectedStop>>
+    @Query("SELECT * FROM collected_stops WHERE `key` = :key") suspend fun collectedByKey(key: String): CollectedStop?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putCollected(c: CollectedStop)
+    @Query("SELECT * FROM game_stats") fun stats(): Flow<List<GameStat>>
+    @Query("SELECT * FROM game_stats WHERE game = :game") suspend fun stat(game: String): GameStat?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putStat(s: GameStat)
+}
+
 @Dao
 interface FavoritesDao {
     @Query("SELECT * FROM favorite_stops ORDER BY addedAt") fun stops(): Flow<List<FavoriteStop>>
@@ -82,13 +119,26 @@ interface FavoritesDao {
     @Query("DELETE FROM reminders WHERE fireAt < :before") suspend fun purgeReminders(before: Long)
 }
 
-@Database(entities = [FavoriteStop::class, FavoriteRoute::class, SavedJourney::class, Reminder::class], version = 1, exportSchema = false)
+@Database(
+    entities = [FavoriteStop::class, FavoriteRoute::class, SavedJourney::class, Reminder::class, CollectedStop::class, GameStat::class],
+    version = 2, exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun favorites(): FavoritesDao
+    abstract fun games(): GameDao
 
     companion object {
+        /** 1 → 2: játék táblák; a kedvencek megmaradnak. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `collected_stops` (`key` TEXT NOT NULL, `name` TEXT NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `modes` TEXT NOT NULL, `routeIds` TEXT NOT NULL, `firstAt` INTEGER NOT NULL, `lastAt` INTEGER NOT NULL, `visits` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `game_stats` (`game` TEXT NOT NULL, `best` INTEGER NOT NULL, `plays` INTEGER NOT NULL, `perfects` INTEGER NOT NULL, `lastPlayed` INTEGER NOT NULL, PRIMARY KEY(`game`))")
+            }
+        }
+
         fun create(context: Context) = Room.databaseBuilder(context, AppDatabase::class.java, "bkk.db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(MIGRATION_1_2)
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }
 }

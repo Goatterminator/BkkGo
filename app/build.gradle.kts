@@ -27,8 +27,8 @@ android {
         applicationId = "hu.bkkmenetrend.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BKK_API_KEY", "\"${secret("BKK_API_KEY")}\"")
@@ -126,6 +126,7 @@ dependencies {
     implementation("org.maplibre.gl:android-sdk:11.13.5")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.mobilitydata:gtfs-realtime-bindings:0.0.8")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.40.1")

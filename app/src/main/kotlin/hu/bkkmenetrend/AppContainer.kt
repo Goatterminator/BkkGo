@@ -32,6 +32,7 @@ class AppContainer(val context: Context) {
     val connectivity = ConnectivityMonitor(context)
     val db = AppDatabase.create(context)
     val favorites = FavoritesRepository(db)
+    val games = hu.bkkmenetrend.data.GameRepository(db)
     val timetable = TimetableRepository(context, appScope)
     val realtime = RealtimeRepository(http, settings, connectivity, timetable)
 

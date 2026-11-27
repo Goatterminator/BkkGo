@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DepartureBoard
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +66,14 @@ fun StopScreen(nav: Nav, settings: Settings, key: String) {
         val t = tt.index.tt
         Column(Modifier.fillMaxSize()) {
             AppTopBar(g.name, onBack = nav::back, subtitle = g.modes.joinToString(" · ") { it.labelHu }) {
+                IconButton(onClick = {
+                    val nowS = System.currentTimeMillis() / 1000
+                    board.departures.filter { board.effectiveTime(it) > nowS + 60 }.minByOrNull { board.effectiveTime(it) }?.let { d ->
+                        c.games.waiting.value = hu.bkkmenetrend.data.WaitTarget(
+                            "${t.routes[d.routeIndex].shortName} → ${d.headsign} · ${g.name}", board.effectiveTime(d))
+                    }
+                    nav.tab(Dest.GAMES)
+                }) { Icon(Icons.Filled.SportsEsports, "Játék, amíg vársz") }
                 IconButton(onClick = { planner.setPlace(PlaceField.TO, g.toPlace()); nav.to(Dest.PLANNER) }) {
                     Icon(Icons.Filled.Directions, "Útvonaltervezés ide")
                 }
