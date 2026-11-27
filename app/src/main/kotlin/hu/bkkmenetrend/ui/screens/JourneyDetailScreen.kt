@@ -72,6 +72,8 @@ import hu.bkkmenetrend.ui.map.patternPath
 import hu.bkkmenetrend.ui.nav.Dest
 import hu.bkkmenetrend.ui.nav.Nav
 import hu.bkkmenetrend.util.Fmt
+import hu.bkkmenetrend.util.capitalizeFirst
+import hu.bkkmenetrend.util.htmlToPlain
 import kotlinx.coroutines.launch
 
 @Composable
@@ -145,7 +147,7 @@ private fun JourneyBody(nav: Nav, vm: PlannerViewModel, settings: Settings, tt: 
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 alerts.take(3).forEach { a ->
-                    InfoBanner("Forgalmi változás: ${a.header.ifBlank { a.effectLabel }}", BannerKind.WARNING,
+                    InfoBanner("Forgalmi változás: ${a.header.htmlToPlain().capitalizeFirst().ifBlank { a.effectLabel }}", BannerKind.WARNING,
                         actionLabel = "Részletek", onAction = { nav.tab(Dest.NEWS) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

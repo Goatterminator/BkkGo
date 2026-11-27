@@ -10,6 +10,7 @@ import hu.bkkmenetrend.container
 import hu.bkkmenetrend.data.db.Reminder
 import hu.bkkmenetrend.data.realtime.Live
 import java.util.concurrent.TimeUnit
+import hu.bkkmenetrend.util.htmlToPlain
 
 /** Indulás előtti figyelmeztetés; ha van internet, a vonalakat érintő forgalmi változást is jelzi. */
 class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -36,7 +37,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val alerts = c.realtime.alerts()
         if (alerts is Live.Ok) {
             val hit = alerts.data.filter { a -> a.routeIds.any { it in routes } }
-            if (hit.isNotEmpty()) text += "\n⚠ Forgalmi változás: " + hit.first().header
+            if (hit.isNotEmpty()) text += "\n⚠ Forgalmi változás: " + hit.first().header.htmlToPlain()
         }
         Notifications.show(applicationContext, Notifications.CH_REMINDER, id.hashCode(), r.title, text, "favorites")
         c.db.favorites().purgeReminders(System.currentTimeMillis() - 3_600_000)

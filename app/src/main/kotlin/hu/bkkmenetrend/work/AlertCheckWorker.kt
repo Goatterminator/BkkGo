@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import hu.bkkmenetrend.container
 import hu.bkkmenetrend.data.realtime.Live
 import java.util.concurrent.TimeUnit
+import hu.bkkmenetrend.util.capitalizeFirst
+import hu.bkkmenetrend.util.htmlToPlain
 
 /** Időszakos ellenőrzés: új forgalmi változás a kedvenc vonalakon/megállókban. Csak online fut. */
 class AlertCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -41,8 +43,8 @@ class AlertCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         val relevant = alerts.data.filter { a -> a.routeIds.any { it in watchRoutes } || a.stopIds.any { it in favStops } }
         val fresh = relevant.filter { it.id !in seen }
         fresh.take(3).forEach { a ->
-            Notifications.show(applicationContext, Notifications.CH_ALERTS, a.id.hashCode(), a.header.ifBlank { a.effectLabel },
-                a.description.take(300), "news")
+            Notifications.show(applicationContext, Notifications.CH_ALERTS, a.id.hashCode(), a.header.htmlToPlain().capitalizeFirst().ifBlank { a.effectLabel },
+                a.description.htmlToPlain().take(300), "news")
         }
         c.settings.setSeenAlerts(seen + relevant.map { it.id })
         return Result.success()

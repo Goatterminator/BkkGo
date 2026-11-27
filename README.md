@@ -6,9 +6,9 @@ Natív Android-alkalmazás (Kotlin + Jetpack Compose) Budapest közösségi köz
 
 ## Letöltés (APK)
 
-**[release/BKK-Menetrend-1.1.0.apk](release/BKK-Menetrend-1.1.0.apk)** (~27 MB, Android 8.0+, ARM telefonok)
+**[release/BKK-Menetrend-1.1.1.apk](release/BKK-Menetrend-1.1.1.apk)** (~27 MB, Android 8.0+, ARM telefonok)
 
-GitHubon a fájl oldalán a **„View raw”** gombbal tölthető le. Az 1.1.0 frissítésként telepíthető az 1.0.0 fölé.
+GitHubon a fájl oldalán a **„View raw”** gombbal tölthető le. Frissítésként telepíthető a korábbi verziók fölé.
 
 Telepítés: töltsd le a telefonra, nyisd meg, és engedélyezd az „Ismeretlen forrásból származó alkalmazások telepítése” opciót a böngésződnek/fájlkezelődnek.
 
@@ -113,6 +113,7 @@ app/         Android: Compose UI, Room (kedvencek), DataStore (beállítások), 
 
 ## Változások
 
+- **1.1.1**: A forgalmi hírek HTML-jelölései helyett formázott szöveg (félkövér, felsorolás), nagybetűs címek, kinyitható leírás, link a bkk.hu-ra; tiszta szöveg az értesítésekben.
 - **1.1.0**: Játék fül (3D Éjszakai járat, Vonalkvíz, Megállógyűjtő, visszaszámlálás). Javítva: a valós idejű adatok (forgalmi hírek, járműpozíciók) beolvasása „Csonka protobuf” hibával leállt; a dekódert a Google hivatalos GTFS-Realtime könyvtárával készült tesztüzenetek ellenőrzik.
 - **1.0.0**: első kiadás.
 

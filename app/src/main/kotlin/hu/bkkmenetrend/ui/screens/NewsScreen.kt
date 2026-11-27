@@ -49,6 +49,11 @@ import hu.bkkmenetrend.ui.components.RouteBadges
 import hu.bkkmenetrend.ui.nav.Dest
 import hu.bkkmenetrend.ui.nav.Nav
 import hu.bkkmenetrend.util.Fmt
+import hu.bkkmenetrend.util.capitalizeFirst
+import hu.bkkmenetrend.util.htmlToAnnotated
+import hu.bkkmenetrend.util.htmlToPlain
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 
 /** Forgalmi hírek és szolgáltatási változások (GTFS-Realtime Alerts). Csak online jelennek meg. */
@@ -98,35 +103,47 @@ fun NewsScreen(nav: Nav, settings: Settings) {
                         }
                     }
                     if (list.isEmpty()) item { EmptyState(Icons.Filled.Newspaper, "Nincs aktuális változás", "Jelenleg nincs a szűrésnek megfelelő forgalmi hír.") }
-                    items(list, key = { it.id }) { a ->
-                        ListCard(onClick = a.url.takeIf { it.startsWith("http") }?.let { u -> { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }) {
-                            Column {
-                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                    if (a.activeAt(now)) LiveBadge(text = "érvényben") else
-                                        Text("Tervezett", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text("  ·  ${a.effectLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(a.header.ifBlank { a.effectLabel }, style = MaterialTheme.typography.titleSmall)
-                                val routes = a.routeIds.mapNotNull { tt.index.tt.routeIndexById[it] }.map { tt.index.tt.routes[it] }
-                                if (routes.isNotEmpty()) { Spacer(Modifier.height(6.dp)); RouteBadges(routes, max = 12) }
-                                if (a.description.isNotBlank()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(a.description.take(400), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                val period = listOfNotNull(a.start.takeIf { it > 0 }?.let { Fmt.dateTime(it * 1000) }, a.end.takeIf { it > 0 }?.let { Fmt.dateTime(it * 1000) })
-                                if (period.isNotEmpty()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(period.joinToString(" – "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                                }
-                            }
-                        }
-                    }
+                    items(list, key = { it.id }) { a -> AlertCard(a, now, tt.index.tt) { u -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
                     item {
                         Text("Forrás: BKK FUTÁR / GTFS-Realtime szolgáltatási értesítések.", Modifier.padding(20.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlertCard(a: ServiceAlert, now: Long, t: hu.bkkmenetrend.core.Timetable, open: (String) -> Unit) {
+    var expanded by remember(a.id) { mutableStateOf(false) }
+    val desc = remember(a.description) { a.description.htmlToAnnotated() }
+    val title = remember(a.header) { a.header.htmlToPlain().capitalizeFirst() }
+    ListCard(onClick = { expanded = !expanded }) {
+        Column(Modifier.animateContentSize()) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (a.activeAt(now)) LiveBadge(text = "érvényben") else
+                    Text("Tervezett", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("  ·  ${a.effectLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(title.ifBlank { a.effectLabel }, style = MaterialTheme.typography.titleMedium)
+            val routes = a.routeIds.mapNotNull { t.routeIndexById[it] }.map { t.routes[it] }
+            if (routes.isNotEmpty()) { Spacer(Modifier.height(8.dp)); RouteBadges(routes, max = 12) }
+            if (desc.isNotEmpty() && desc.text != title) {
+                Spacer(Modifier.height(8.dp))
+                Text(desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+                if (!expanded && desc.text.length > 160) Text("Tovább olvasom", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+            }
+            val period = listOfNotNull(a.start.takeIf { it > 0 }?.let { Fmt.dateTime(it * 1000) }, a.end.takeIf { it > 0 }?.let { Fmt.dateTime(it * 1000) })
+            if (period.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(period.joinToString(" – "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
+            if (expanded && a.url.startsWith("http")) TextButton(onClick = { open(a.url) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text("Részletek a bkk.hu-n")
             }
         }
     }
