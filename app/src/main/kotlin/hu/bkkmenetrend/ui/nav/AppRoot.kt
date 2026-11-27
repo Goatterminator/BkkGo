@@ -67,6 +67,7 @@ object Dest {
     const val SETTINGS = "settings"
     const val ABOUT = "about"
     const val SEARCH = "search"
+    const val APPEARANCE = "appearance"
     fun place(field: PlaceField) = "place/${field.name}"
     fun journey(i: Int) = "journey/$i"
     fun stop(key: String) = "stop/${Uri.encode(key)}"
@@ -111,17 +112,10 @@ fun AppRoot(settings: Settings, pendingRoute: MutableState<String?>) {
 
     Scaffold(
         bottomBar = {
-            if (showBar) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                tabs.forEach { t ->
-                    val sel = current == t.route
-                    NavigationBarItem(
-                        selected = sel,
-                        onClick = { actions.tab(t.route) },
-                        icon = { Icon(if (sel) t.selectedIcon else t.icon, null) },
-                        label = { Text(t.label) },
-                    )
-                }
-            }
+            if (showBar) hu.bkkmenetrend.ui.components.IosTabBar(
+                tabs.map { Triple(it.label, it.icon, it.selectedIcon) },
+                tabs.indexOfFirst { it.route == current },
+            ) { i -> actions.tab(tabs[i].route) }
         },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { pad ->
@@ -129,8 +123,11 @@ fun AppRoot(settings: Settings, pendingRoute: MutableState<String?>) {
             nav,
             startDestination = if (settings.onboardingDone) Dest.HOME else Dest.ONBOARDING,
             modifier = Modifier.padding(pad),
-            enterTransition = { fadeIn(tween(160)) },
+            // Finom, gyors iOS-szerű átmenet: enyhe beúszás oldalról + áttűnés.
+            enterTransition = { fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(220)) { it / 8 } },
             exitTransition = { fadeOut(tween(120)) },
+            popEnterTransition = { fadeIn(tween(180)) },
+            popExitTransition = { fadeOut(tween(120)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { it / 8 } },
         ) {
             composable(Dest.ONBOARDING) { OnboardingScreen(onDone = actions::finishOnboarding) }
             composable(Dest.HOME) { HomeScreen(actions, planner, settings) }
@@ -157,6 +154,7 @@ fun AppRoot(settings: Settings, pendingRoute: MutableState<String?>) {
             composable(Dest.SETTINGS) { SettingsScreen(actions, settings) }
             composable(Dest.ABOUT) { AboutScreen(actions) }
             composable(Dest.SEARCH) { SearchScreen(actions) }
+            composable(Dest.APPEARANCE) { hu.bkkmenetrend.ui.screens.AppearanceScreen(actions, settings) }
         }
     }
 }

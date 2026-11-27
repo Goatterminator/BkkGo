@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -14,6 +15,30 @@ import hu.bkkmenetrend.BuildConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+/** Személyre szabható megjelenés. */
+data class Appearance(
+    /** Kiemelőszín azonosítója (lásd AccentColors). */
+    val accent: Int = DEFAULT_ACCENT,
+    /** Sötét módban valódi fekete háttér (OLED). */
+    val trueBlack: Boolean = true,
+    /** Sarkok: 0 = szögletesebb, 1 = közepes, 2 = kerek. */
+    val corners: Int = 1,
+    /** Alkalmazáson belüli betűméret-szorzó (a rendszerbeállításon felül). */
+    val textScale: Float = 1f,
+    val compact: Boolean = false,
+    /** Hivatalos BKK vonalszínek, vagy egységes kiemelőszín. */
+    val officialLineColors: Boolean = true,
+    /** Elrejtett főoldali blokkok. */
+    val hiddenHomeBlocks: Set<String> = emptySet(),
+) {
+    fun shows(block: HomeBlock) = block.name !in hiddenHomeBlocks
+    companion object { const val DEFAULT_ACCENT = 0 }
+}
+
+enum class HomeBlock(val label: String) {
+    QUICK("Gyorsgombok"), JOURNEYS("Gyakori útvonalak"), STOPS("Kedvenc megállók"), STATUS("Kapcsolat és adatállapot"), OFFLINE("Offline csomag kártya")
+}
 
 enum class ThemeMode(val label: String) { SYSTEM("Rendszer szerint"), LIGHT("Világos"), DARK("Sötét") }
 
@@ -30,6 +55,7 @@ data class Settings(
     val autoUpdate: Boolean = true,
     val offlineMapPath: String = "",
     val lastAlertCheck: Long = 0,
+    val appearance: Appearance = Appearance(),
 ) {
     /** A felhasználó által megadott kulcs elsőbbséget élvez a build-időben megadottal szemben. */
     val apiKey: String get() = userApiKey.ifBlank { BuildConfig.BKK_API_KEY }
@@ -53,6 +79,13 @@ class SettingsRepository(private val context: Context) {
         val mapPath = stringPreferencesKey("offline_map_path")
         val lastAlertCheck = longPreferencesKey("last_alert_check")
         val seenAlerts = stringSetPreferencesKey("seen_alerts")
+        val accent = intPreferencesKey("ap_accent")
+        val trueBlack = booleanPreferencesKey("ap_true_black")
+        val corners = intPreferencesKey("ap_corners")
+        val textScale = floatPreferencesKey("ap_text_scale")
+        val compact = booleanPreferencesKey("ap_compact")
+        val officialColors = booleanPreferencesKey("ap_official_colors")
+        val hiddenHome = stringSetPreferencesKey("ap_hidden_home")
     }
 
     /** Gyengébb készüléken alapból kikapcsolt 3D. */
@@ -73,6 +106,15 @@ class SettingsRepository(private val context: Context) {
         autoUpdate = this[K.auto] ?: true,
         offlineMapPath = this[K.mapPath] ?: "",
         lastAlertCheck = this[K.lastAlertCheck] ?: 0,
+        appearance = Appearance(
+            accent = this[K.accent] ?: Appearance.DEFAULT_ACCENT,
+            trueBlack = this[K.trueBlack] ?: true,
+            corners = this[K.corners] ?: 1,
+            textScale = this[K.textScale] ?: 1f,
+            compact = this[K.compact] ?: false,
+            officialLineColors = this[K.officialColors] ?: true,
+            hiddenHomeBlocks = this[K.hiddenHome] ?: emptySet(),
+        ),
     )
 
     suspend fun get(): Settings = flow.first()
@@ -92,6 +134,13 @@ class SettingsRepository(private val context: Context) {
             p[K.auto] = n.autoUpdate
             p[K.mapPath] = n.offlineMapPath
             p[K.lastAlertCheck] = n.lastAlertCheck
+            p[K.accent] = n.appearance.accent
+            p[K.trueBlack] = n.appearance.trueBlack
+            p[K.corners] = n.appearance.corners
+            p[K.textScale] = n.appearance.textScale
+            p[K.compact] = n.appearance.compact
+            p[K.officialColors] = n.appearance.officialLineColors
+            p[K.hiddenHome] = n.appearance.hiddenHomeBlocks
         }
     }
 

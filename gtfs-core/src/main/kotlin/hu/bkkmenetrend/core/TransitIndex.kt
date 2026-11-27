@@ -77,11 +77,12 @@ class TransitIndex(val tt: Timetable) {
     val groupOfStop: IntArray
 
     init {
+        // „Széll Kálmán tér” (metró) és „Széll Kálmán tér M” (felszíni) ugyanaz a hely az utas számára.
         val byName = HashMap<String, ArrayList<Int>>()
-        for (s in 0 until tt.stops.size) byName.getOrPut(tt.stops.names[s]) { ArrayList() } += s
+        for (s in 0 until tt.stops.size) byName.getOrPut(baseName(tt.stops.names[s])) { ArrayList() } += s
         val gs = ArrayList<StopGroup>()
         val gos = IntArray(tt.stops.size) { -1 }
-        for ((name, list) in byName) {
+        for ((_, list) in byName) {
             val remaining = list.sortedBy { tt.stops.ids[it] }.toMutableList()
             while (remaining.isNotEmpty()) {
                 val first = remaining.removeAt(0)
@@ -96,9 +97,11 @@ class TransitIndex(val tt: Timetable) {
                 val members = cluster.toIntArray()
                 val routes = members.flatMap { tt.stopRoutes[it].toList() }.distinct()
                     .sortedWith(compareBy({ tt.routes[it].sortOrder }, { tt.routes[it].shortName })).toIntArray()
+                val display = members.map { tt.stops.names[it] }.groupingBy { it }.eachCount()
+                    .entries.sortedWith(compareBy({ it.key.length }, { -it.value })).first().key
                 val g = StopGroup(
                     key = "g:" + tt.stops.ids[first],
-                    name = name,
+                    name = display,
                     members = members,
                     lat = members.map { tt.stops.lat[it] }.average(),
                     lon = members.map { tt.stops.lon[it] }.average(),
@@ -238,6 +241,9 @@ class TransitIndex(val tt: Timetable) {
             while (lo < hi) { val m = (lo + hi) ushr 1; if (a[m] < v) lo = m + 1 else hi = m }
             return lo
         }
+
+        /** Megállónév a metró/HÉV jelölés nélkül (csoportosításhoz). */
+        fun baseName(n: String): String = n.trim().removeSuffix(" M+H").removeSuffix(" M").removeSuffix(" H").trim()
 
         fun normalize(s: String): String {
             val n = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)

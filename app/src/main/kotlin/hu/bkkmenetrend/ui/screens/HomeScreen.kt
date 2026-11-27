@@ -51,6 +51,10 @@ import hu.bkkmenetrend.data.fromPlace
 import hu.bkkmenetrend.data.resolve
 import hu.bkkmenetrend.data.toPlace
 import hu.bkkmenetrend.ui.components.BannerKind
+import hu.bkkmenetrend.ui.components.IconTile
+import hu.bkkmenetrend.ui.components.IosSearchField
+import hu.bkkmenetrend.data.HomeBlock
+import androidx.compose.ui.graphics.Color
 import hu.bkkmenetrend.ui.components.InfoBanner
 import hu.bkkmenetrend.ui.components.ListCard
 import hu.bkkmenetrend.ui.components.SectionHeader
@@ -63,20 +67,22 @@ fun HomeScreen(nav: Nav, planner: PlannerViewModel, settings: Settings) {
     val c = appContainer()
     val st by timetableState()
     val net by netState()
-    val favStops by c.favorites.stops.collectAsStateWithLifecycle(emptyList())
-    val journeys by c.favorites.journeys.collectAsStateWithLifecycle(emptyList())
+    val favStopsOrNull by c.favorites.stops.collectAsStateWithLifecycle(null)
+    val journeysOrNull by c.favorites.journeys.collectAsStateWithLifecycle(null)
+    val loaded = favStopsOrNull != null && journeysOrNull != null
+    val favStops = favStopsOrNull.orEmpty()
+    val journeys = journeysOrNull.orEmpty()
     val ready = st as? TimetableState.Ready
 
-    LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("BKK Menetrend", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
-                IconButton(onClick = { nav.to(Dest.SEARCH) }) { Icon(Icons.Filled.Search, "Keresés: megálló vagy járat") }
-                IconButton(onClick = { nav.to(Dest.SETTINGS) }) { Icon(Icons.Filled.Settings, "Beállítások") }
-            }
-        }
-        item {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    val ap = settings.appearance
+    Column(Modifier.fillMaxSize()) {
+    AppTopBar("BKK Menetrend", large = true) {
+        IconButton(onClick = { nav.to(Dest.SEARCH) }) { Icon(Icons.Filled.Search, "Keresés: megálló vagy járat", tint = MaterialTheme.colorScheme.primary) }
+        IconButton(onClick = { nav.to(Dest.SETTINGS) }) { Icon(Icons.Filled.Settings, "Beállítások", tint = MaterialTheme.colorScheme.primary) }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (ap.shows(HomeBlock.STATUS)) item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
                 StatusPill(
                     online = net.online,
                     dataText = ready?.statusText() ?: "Menetrend betöltése…",
@@ -86,25 +92,25 @@ fun HomeScreen(nav: Nav, planner: PlannerViewModel, settings: Settings) {
             }
         }
         item {
-            // Fő belépési pont: nagy, egy kézzel könnyen elérhető keresőmező.
-            Surface(
-                onClick = { planner.setPlace(PlaceField.TO, null); nav.to(Dest.PLANNER); nav.to(Dest.place(PlaceField.TO)) },
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 64.dp),
-            ) {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Place, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Spacer(Modifier.width(14.dp))
-                    Text("Hová utazol?", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
+            // Fő belépési pont: iOS-szerű keresőmező, egy kézzel is jól elérhető.
+            IosSearchField("", {}, "Hová utazol?", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), onClick = {
+                planner.setPlace(PlaceField.TO, null); nav.to(Dest.PLANNER); nav.to(Dest.place(PlaceField.TO))
+            })
         }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.Filled.Directions, "Útvonal-\ntervezés", Modifier.weight(1f)) { nav.to(Dest.PLANNER) }
-                QuickAction(Icons.Filled.NearMe, "Közeli\nmegállók", Modifier.weight(1f)) { nav.to(Dest.NEARBY) }
-                QuickAction(Icons.Filled.Star, "Kedvencek", Modifier.weight(1f)) { nav.tab(Dest.FAVORITES) }
+        if (ap.shows(HomeBlock.QUICK)) item {
+            // Nagy betűméretnél a csempék helyett lista: így nem törnek szét a szavak.
+            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) {
+                hu.bkkmenetrend.ui.components.GroupedCard {
+                    hu.bkkmenetrend.ui.components.GroupedRow("Útvonaltervezés", icon = Icons.Filled.Directions, iconTint = MaterialTheme.colorScheme.primary, onClick = { nav.to(Dest.PLANNER) })
+                    hu.bkkmenetrend.ui.components.Hairline(62.dp)
+                    hu.bkkmenetrend.ui.components.GroupedRow("Közeli megállók", icon = Icons.Filled.NearMe, iconTint = Color(0xFF34C759), onClick = { nav.to(Dest.NEARBY) })
+                    hu.bkkmenetrend.ui.components.Hairline(62.dp)
+                    hu.bkkmenetrend.ui.components.GroupedRow("Kedvencek", icon = Icons.Filled.Star, iconTint = Color(0xFFFF9500), onClick = { nav.tab(Dest.FAVORITES) })
+                }
+            } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(Icons.Filled.Directions, "Útvonal-\ntervezés", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { nav.to(Dest.PLANNER) }
+                QuickAction(Icons.Filled.NearMe, "Közeli\nmegállók", Color(0xFF34C759), Modifier.weight(1f)) { nav.to(Dest.NEARBY) }
+                QuickAction(Icons.Filled.Star, "Kedvencek", Color(0xFFFF9500), Modifier.weight(1f)) { nav.tab(Dest.FAVORITES) }
             }
         }
         ready?.warningText()?.let { w ->
@@ -114,27 +120,27 @@ fun HomeScreen(nav: Nav, planner: PlannerViewModel, settings: Settings) {
             InfoBanner("Offline mód: a menetrend, a megállók, a tervezés és a kedvencek működnek. Élő járműadatok és forgalmi hírek internettel érhetők el.",
                 BannerKind.OFFLINE, Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp))
         }
-        val shownJourneys = journeys.filter { it.favorite || it.useCount >= 2 }.take(5)
+        val shownJourneys = if (ap.shows(HomeBlock.JOURNEYS)) journeys.filter { it.favorite || it.useCount >= 2 }.take(5) else emptyList()
         if (shownJourneys.isNotEmpty()) {
             item { SectionHeader("Gyakori és kedvenc útvonalak") }
             items(shownJourneys, key = { "j" + it.id }) { j -> JourneyShortcut(j) { planner.prefill(j.fromPlace(), j.toPlace()); planner.plan(); nav.to(Dest.PLANNER) } }
         }
         if (ready != null) {
-            val groups = favStops.mapNotNull { ready.index.resolve(it) }
+            val groups = if (ap.shows(HomeBlock.STOPS)) favStops.mapNotNull { ready.index.resolve(it) } else emptyList()
             if (groups.isNotEmpty()) {
                 item { SectionHeader("Kedvenc megállók", action = { TextButton(onClick = { nav.tab(Dest.FAVORITES) }) { Text("Összes") } }) }
                 items(groups.take(4), key = { "s" + it.key }) { g -> FavoriteStopCard(nav, ready, g) }
-            } else if (shownJourneys.isEmpty()) {
+            } else if (loaded && shownJourneys.isEmpty() && ap.shows(HomeBlock.STOPS)) {
                 item {
                     InfoBanner("Tipp: a megállók és vonalak oldalán a ☆ gombbal adhatsz hozzá kedvenceket — itt jelennek meg a következő indulásokkal.",
                         BannerKind.INFO, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp))
                 }
             }
         }
-        item {
+        if (ap.shows(HomeBlock.OFFLINE)) item {
             ListCard(onClick = { nav.to(Dest.OFFLINE) }, Modifier.padding(top = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CloudDownload, null, tint = MaterialTheme.colorScheme.primary)
+                    IconTile(Icons.Outlined.CloudDownload, Color(0xFF5AC8FA), 34.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Offline csomag", style = MaterialTheme.typography.titleSmall)
@@ -144,19 +150,20 @@ fun HomeScreen(nav: Nav, planner: PlannerViewModel, settings: Settings) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.outline)
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
     }
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickAction(icon: ImageVector, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.heightIn(min = 96.dp), tonalElevation = 1.dp,
+        modifier = modifier.heightIn(min = 100.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconTile(icon, tint, 36.dp)
             Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
@@ -166,7 +173,7 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, on
 private fun JourneyShortcut(j: SavedJourney, onClick: () -> Unit) {
     ListCard(onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (j.favorite) Icons.Filled.Star else Icons.Filled.Directions, null, tint = MaterialTheme.colorScheme.primary)
+            IconTile(if (j.favorite) Icons.Filled.Star else Icons.Filled.Directions, if (j.favorite) Color(0xFFFF9500) else MaterialTheme.colorScheme.primary, 34.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(j.fromName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,

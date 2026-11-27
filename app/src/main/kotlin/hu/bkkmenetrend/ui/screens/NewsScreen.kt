@@ -69,8 +69,8 @@ fun NewsScreen(nav: Nav, settings: Settings) {
         loading = false
     }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        AppTopBar("Forgalmi hírek", subtitle = (result as? Live.Ok)?.let { "Frissítve: ${Fmt.ago(it.fetchedAt)}" }) {
+    Column(Modifier.fillMaxSize()) {
+        AppTopBar("Forgalmi hírek", large = true, subtitle = (result as? Live.Ok)?.let { "Frissítve: ${Fmt.ago(it.fetchedAt)}" }) {
             IconButton(onClick = { refresh++ }, enabled = net.online) { Icon(Icons.Filled.Refresh, "Frissítés") }
         }
         if (loading) LinearProgressIndicator(Modifier.padding(horizontal = 16.dp).fillMaxWidth())

@@ -52,8 +52,8 @@ fun FavoritesScreen(nav: Nav, planner: PlannerViewModel) {
     val reminders by c.favorites.reminders.collectAsStateWithLifecycle(emptyList())
     val now = nowTicker()
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        AppTopBar("Kedvencek", subtitle = "Offline is elérhetők")
+    Column(Modifier.fillMaxSize()) {
+        AppTopBar("Kedvencek", subtitle = "Offline is elérhetők", large = true)
         WithTimetable { tt ->
             val favJourneys = journeys.filter { it.favorite }
             val activeReminders = reminders.filter { it.fireAt > now * 1000 }

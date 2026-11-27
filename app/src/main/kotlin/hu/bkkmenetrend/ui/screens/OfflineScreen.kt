@@ -211,7 +211,7 @@ fun Toggle(title: String, text: String?, checked: Boolean, enabled: Boolean = tr
     Row(
         Modifier.fillMaxWidth()
             .toggleable(checked, enabled = enabled, role = if (checkbox) Role.Checkbox else Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -219,6 +219,6 @@ fun Toggle(title: String, text: String?, checked: Boolean, enabled: Boolean = tr
             if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        if (checkbox) Checkbox(checked, null, enabled = enabled) else Switch(checked, null, enabled = enabled)
+        if (checkbox) Checkbox(checked, null, enabled = enabled) else hu.bkkmenetrend.ui.components.IosSwitch(checked, enabled)
     }
 }

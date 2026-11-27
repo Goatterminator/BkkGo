@@ -89,15 +89,8 @@ fun PlacePickerScreen(nav: Nav, vm: PlannerViewModel, field: PlaceField) {
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(if (field == PlaceField.FROM) "Honnan indulsz?" else "Hová utazol?", onBack = nav::back)
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
-            placeholder = { Text("Megálló vagy cím") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Törlés") } },
-        )
+        hu.bkkmenetrend.ui.components.IosSearchField(query, { query = it }, "Megálló vagy cím",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), focusRequester = focus)
         WithTimetable { tt ->
             val results = remember(query, tt) { tt.index.searchStops(query) }
             LazyColumn(Modifier.fillMaxSize()) {

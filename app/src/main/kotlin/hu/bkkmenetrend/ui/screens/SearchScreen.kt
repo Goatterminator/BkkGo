@@ -44,20 +44,42 @@ fun SearchScreen(nav: Nav) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {
         AppTopBar("Keresés", onBack = nav::back)
-        OutlinedTextField(
-            q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
-            placeholder = { Text("Megálló neve vagy járatszám (pl. 4-6, M3, 7E)") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = MaterialTheme.shapes.medium,
-            trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Close, "Törlés") } },
-        )
+        hu.bkkmenetrend.ui.components.IosSearchField(q, { q = it }, "Megálló vagy járatszám (pl. 4-6, M3, 7E)",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), focusRequester = focus)
         WithTimetable { tt ->
             val t = tt.index.tt
-            val routes = remember(q, tt) { tt.index.searchRoutes(q) }
             val stops = remember(q, tt) { tt.index.searchStops(q) }
+            // Járatszámnak tűnő keresésnél (pl. „7E”, „M3”) a járatok jönnek előre; névre keresve
+            // csak járatszám-egyezés, vagy ha nincs megálló, akkor útvonalnév szerinti találat.
+            val looksLikeLine = q.trim().length <= 4 && q.any { it.isDigit() || it.isUpperCase() }
+            val routes = remember(q, tt, stops) {
+                val all = tt.index.searchRoutes(q)
+                if (looksLikeLine || stops.isEmpty()) all
+                else all.filter { hu.bkkmenetrend.core.TransitIndex.normalize(t.routes[it].shortName).startsWith(hu.bkkmenetrend.core.TransitIndex.normalize(q.trim())) }
+            }
             LazyColumn(Modifier.fillMaxSize()) {
                 if (q.isBlank()) item {
                     EmptyState(Icons.Filled.Search, "Keress megállót vagy járatot", "A keresés internet nélkül is működik.")
                 }
+                if (!looksLikeLine) {
+                if (stops.isNotEmpty()) {
+                    item { SectionHeader("Megállók") }
+                    items(stops, key = { "s" + it.key }) { g -> StopItem(t, g, null) { nav.to(Dest.stop(g.key)) } }
+                }
+                if (routes.isNotEmpty()) {
+                    item { SectionHeader("Járatok") }
+                    items(routes, key = { "r$it" }) { ri ->
+                        val r = t.routes[ri]
+                        ListItem(
+                            headlineContent = { Text(r.longName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(r.mode.labelHu) },
+                            leadingContent = { LineBadge(r, Modifier.width(56.dp)) },
+                            modifier = Modifier.clickableItem { nav.to(Dest.route(r.id)) },
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                        )
+                    }
+                }
+                } else {
                 if (routes.isNotEmpty()) {
                     item { SectionHeader("Járatok") }
                     items(routes, key = { "r$it" }) { ri ->
@@ -74,6 +96,7 @@ fun SearchScreen(nav: Nav) {
                 if (stops.isNotEmpty()) {
                     item { SectionHeader("Megállók") }
                     items(stops, key = { "s" + it.key }) { g -> StopItem(t, g, null) { nav.to(Dest.stop(g.key)) } }
+                }
                 }
                 if (q.isNotBlank() && routes.isEmpty() && stops.isEmpty()) item {
                     EmptyState(Icons.Filled.Search, "Nincs találat", "Próbáld rövidebb vagy ékezet nélküli kifejezéssel.")

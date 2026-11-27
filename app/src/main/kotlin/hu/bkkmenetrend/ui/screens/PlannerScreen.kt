@@ -166,7 +166,7 @@ private fun PlannerForm(nav: Nav, vm: PlannerViewModel, ui: PlannerUi) {
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -179,14 +179,7 @@ private fun PlannerForm(nav: Nav, vm: PlannerViewModel, ui: PlannerUi) {
                 IconButton(onClick = vm::swap) { Icon(Icons.Filled.SwapVert, "Indulási és érkezési hely felcserélése") }
             }
             Spacer(Modifier.height(10.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                TimeMode.entries.forEachIndexed { i, m ->
-                    SegmentedButton(
-                        selected = ui.mode == m, onClick = { vm.setMode(m) },
-                        shape = SegmentedButtonDefaults.itemShape(i, TimeMode.entries.size),
-                    ) { Text(m.label) }
-                }
-            }
+            hu.bkkmenetrend.ui.components.IosSegmented(TimeMode.entries, ui.mode, { it.label }) { vm.setMode(it) }
             AnimatedVisibility(ui.mode != TimeMode.NOW) {
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = true, onClick = { showDate = true }, label = { Text(Fmt.dayName(ui.day)) },
@@ -203,9 +196,7 @@ private fun PlannerForm(nav: Nav, vm: PlannerViewModel, ui: PlannerUi) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = vm::plan, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = ui.state != PlanState.Loading) {
-                Icon(Icons.Filled.Search, null); Spacer(Modifier.width(8.dp)); Text("Útvonal keresése")
-            }
+            hu.bkkmenetrend.ui.components.PrimaryButton("Útvonal keresése", vm::plan, enabled = ui.state != PlanState.Loading, icon = Icons.Filled.Search)
         }
     }
 

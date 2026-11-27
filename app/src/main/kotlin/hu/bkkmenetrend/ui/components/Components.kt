@@ -77,17 +77,20 @@ fun LineBadge(route: Route, modifier: Modifier = Modifier, large: Boolean = fals
 
 @Composable
 fun LineBadge(name: String, color: Int, textColor: Int, mode: Mode, modifier: Modifier = Modifier, large: Boolean = false) {
+    val official = hu.bkkmenetrend.ui.theme.LocalAppearance.current.officialLineColors
+    val bg = if (official) Color(color) else MaterialTheme.colorScheme.primary
+    val fg = if (official) Color(textColor) else MaterialTheme.colorScheme.onPrimary
     Box(
         modifier
             .semantics { contentDescription = "${mode.labelHu} $name" }
-            .clip(RoundedCornerShape(if (mode == Mode.METRO) 50 else 8))
-            .background(Color(color))
+            .clip(RoundedCornerShape(if (mode == Mode.METRO) 50 else 7))
+            .background(bg)
             .widthIn(min = if (large) 44.dp else 34.dp)
             .padding(horizontal = if (large) 10.dp else 7.dp, vertical = if (large) 5.dp else 3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            name, color = Color(textColor), maxLines = 1,
+            name, color = fg, maxLines = 1,
             style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
         )
@@ -137,11 +140,11 @@ fun WalkIcon(modifier: Modifier = Modifier) {
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 6.dp),
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 22.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         action?.invoke()
@@ -184,7 +187,6 @@ fun StatusPill(online: Boolean, dataText: String, warn: Boolean, onClick: () -> 
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.semantics(mergeDescendants = true) {},
-        tonalElevation = 1.dp,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -228,10 +230,10 @@ fun ListCard(onClick: (() -> Unit)?, modifier: Modifier = Modifier, content: @Co
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(MaterialTheme.shapes.medium)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
-    ) { Box(Modifier.padding(14.dp)) { content() } }
+    ) { Box(Modifier.padding(if (hu.bkkmenetrend.ui.theme.LocalAppearance.current.compact) 10.dp else 16.dp)) { content() } }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

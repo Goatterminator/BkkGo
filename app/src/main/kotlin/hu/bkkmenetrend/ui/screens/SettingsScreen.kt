@@ -44,6 +44,20 @@ import hu.bkkmenetrend.data.Settings
 import hu.bkkmenetrend.data.ThemeMode
 import hu.bkkmenetrend.data.realtime.Live
 import hu.bkkmenetrend.ui.components.SectionHeader
+import hu.bkkmenetrend.ui.components.GroupedCard
+import hu.bkkmenetrend.ui.components.GroupedRow
+import hu.bkkmenetrend.ui.components.Hairline
+import hu.bkkmenetrend.ui.components.PrimaryButton
+import hu.bkkmenetrend.ui.components.SwitchRow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.filled.Accessible
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.ViewInAr
 import hu.bkkmenetrend.ui.nav.Dest
 import hu.bkkmenetrend.ui.nav.Nav
 import hu.bkkmenetrend.work.AlertCheckWorker
@@ -61,55 +75,46 @@ fun SettingsScreen(nav: Nav, settings: Settings) {
         AppTopBar("Beállítások", onBack = nav::back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SectionHeader("Megjelenés")
-            ThemeMode.entries.forEach { m ->
-                Row(
-                    Modifier.fillMaxWidth().selectable(settings.theme == m, role = Role.RadioButton) {
-                        scope.launch { c.settings.update { it.copy(theme = m) } }
-                    }.padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(settings.theme == m, null)
-                    Text(m.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            GroupedCard {
+                GroupedRow("Megjelenés és színek", "Téma, kiemelőszín, betűméret, főoldal", Icons.Filled.Palette, Color(0xFFFF2D55),
+                    onClick = { nav.to(Dest.APPEARANCE) }, trailing = { Chevron() })
+                Hairline(62.dp)
+                SwitchRow("3D térképnézet", "Döntött nézet 3D épületekkel; gyengébb készüléken kikapcsolva gyorsabb.", settings.map3d,
+                    icon = Icons.Filled.ViewInAr, iconTint = Color(0xFF5856D6)) { v -> scope.launch { c.settings.update { it.copy(map3d = v) } } }
+            }
+
+            SectionHeader("Utazás")
+            GroupedCard {
+                SwitchRow("Lépcsőmentes útvonalak alapból", "Csak akadálymentesnek jelölt megállók és járművek (ha az adat elérhető).", settings.wheelchair,
+                    icon = Icons.AutoMirrored.Filled.Accessible, iconTint = Color(0xFF007AFF)) { v -> scope.launch { c.settings.update { it.copy(wheelchair = v) } } }
+                Hairline(62.dp)
+                SwitchRow("Forgalmi változások értesítése", "Kedvenc vonalaidat és megállóidat kb. félóránként figyeljük, ha van internet.", settings.alertNotifications,
+                    icon = Icons.Filled.Notifications, iconTint = Color(0xFFFF3B30)) { v ->
+                    scope.launch { c.settings.update { it.copy(alertNotifications = v) }; AlertCheckWorker.schedule(c.context, v) }
                 }
             }
-            Toggle("3D térképnézet", "Döntött nézet 3D épületekkel. Gyengébb készüléken kikapcsolva gyorsabb.", settings.map3d) { v ->
-                scope.launch { c.settings.update { it.copy(map3d = v) } }
-            }
-            Text("A betűméret a rendszer beállításait követi.", Modifier.padding(horizontal = 20.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-            SectionHeader("Akadálymentesség")
-            Toggle("Lépcsőmentes útvonalak alapból", "Csak akadálymentesnek jelölt megállók és járművek a tervezésben (ha az adat elérhető).", settings.wheelchair) { v ->
-                scope.launch { c.settings.update { it.copy(wheelchair = v) } }
-            }
-
-            SectionHeader("Értesítések")
-            Toggle("Forgalmi változások a kedvenceimen", "Kb. félóránként ellenőrizzük, ha van internet és API-kulcs.", settings.alertNotifications) { v ->
-                scope.launch { c.settings.update { it.copy(alertNotifications = v) }; AlertCheckWorker.schedule(c.context, v) }
-            }
-
-            SectionHeader("Valós idejű adatok (BKK FUTÁR)")
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Élő indulásokhoz, járműpozíciókhoz és forgalmi hírekhez saját, ingyenes BKK API-kulcs kell: regisztrálj az opendata.bkk.hu oldalon, majd másold ide a kulcsot. " +
-                        "A kulcs csak ezen a telefonon tárolódik.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (BuildConfig.BKK_API_KEY.isNotBlank()) Text("Az alkalmazás tartalmaz build-időben megadott kulcsot; az itt megadott kulcs felülírja.",
-                    style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    key, { key = it; test = null }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("BKK API-kulcs") },
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showKey) "Kulcs elrejtése" else "Kulcs megjelenítése")
-                        }
-                    },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = {
+            SectionHeader("Valós idejű adatok")
+            GroupedCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Élő indulásokhoz, járműpozíciókhoz és forgalmi hírekhez saját, ingyenes BKK API-kulcs kell (opendata.bkk.hu). A kulcs csak ezen a telefonon tárolódik.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (BuildConfig.BKK_API_KEY.isNotBlank()) Text("Az alkalmazás tartalmaz build-időben megadott kulcsot; az itt megadott felülírja.",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        key, { key = it; test = null }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("BKK API-kulcs") }, shape = MaterialTheme.shapes.small,
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { showKey = !showKey }) {
+                                Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showKey) "Kulcs elrejtése" else "Kulcs megjelenítése")
+                            }
+                        },
+                    )
+                    PrimaryButton("Mentés és ellenőrzés", onClick = {
                         scope.launch {
                             c.settings.update { it.copy(userApiKey = key) }
                             test = "Ellenőrzés…"
@@ -120,17 +125,22 @@ fun SettingsScreen(nav: Nav, settings: Settings) {
                                 is Live.Error -> "Hiba: ${r.message}"
                             }
                         }
-                    }) { Text("Mentés és ellenőrzés") }
-                    if (settings.userApiKey.isNotBlank()) TextButton(onClick = { key = ""; scope.launch { c.settings.update { it.copy(userApiKey = "") } } }) { Text("Törlés") }
+                    })
+                    if (settings.userApiKey.isNotBlank()) TextButton(onClick = { key = ""; scope.launch { c.settings.update { it.copy(userApiKey = "") } } }) { Text("Kulcs törlése") }
+                    test?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 }
-                test?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
 
             SectionHeader("Adatok")
-            NavRow("Offline csomag", "Menetrend frissítése, térképi adatok") { nav.to(Dest.OFFLINE) }
-            NavRow("Adatforrások és licencek", "BKK, OpenStreetMap, OpenFreeMap, MapLibre") { nav.to(Dest.ABOUT) }
-            NavRow("Bemutató újra", "Az első indításkori útmutató") {
-                scope.launch { c.settings.update { it.copy(onboardingDone = false) } }
+            GroupedCard {
+                GroupedRow("Offline csomag", "Menetrend frissítése, térképi adatok", Icons.Filled.CloudDownload, Color(0xFF5AC8FA),
+                    onClick = { nav.to(Dest.OFFLINE) }, trailing = { Chevron() })
+                Hairline(62.dp)
+                GroupedRow("Adatforrások és licencek", "BKK, OpenStreetMap, OpenFreeMap, MapLibre", Icons.Filled.Info, Color(0xFF8E8E93),
+                    onClick = { nav.to(Dest.ABOUT) }, trailing = { Chevron() })
+                Hairline(62.dp)
+                GroupedRow("Bemutató újra", "Az első indításkori útmutató", Icons.Filled.School, Color(0xFF34C759),
+                    onClick = { scope.launch { c.settings.update { it.copy(onboardingDone = false) } } }, trailing = { Chevron() })
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -138,11 +148,4 @@ fun SettingsScreen(nav: Nav, settings: Settings) {
 }
 
 @Composable
-private fun NavRow(title: String, sub: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) }, supportingContent = { Text(sub) },
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null) },
-        modifier = Modifier.clickableItem(onClick),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-    )
-}
+private fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)

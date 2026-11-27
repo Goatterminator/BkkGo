@@ -72,8 +72,8 @@ class RealtimeRepository(
     }
 
     suspend fun vehicles(force: Boolean = false): Live<List<Vehicle>> = mutex.withLock {
-        val k = key() ?: return Live.NoKey
         if (!connectivity.isOnline) return Live.Offline
+        val k = key() ?: return Live.NoKey
         vehicleCache?.let { if (!force && System.currentTimeMillis() - it.fetchedAt < VEHICLE_CACHE_MS) return it }
         guard {
             val bytes = fetchBytes("$base/gtfs-rt/full/VehiclePositions.pb?key=$k")
@@ -89,8 +89,8 @@ class RealtimeRepository(
     }
 
     suspend fun alerts(force: Boolean = false): Live<List<ServiceAlert>> = mutex.withLock {
-        val k = key() ?: return Live.NoKey
         if (!connectivity.isOnline) return Live.Offline
+        val k = key() ?: return Live.NoKey
         alertCache?.let { if (!force && System.currentTimeMillis() - it.fetchedAt < ALERT_CACHE_MS) return it }
         guard {
             val bytes = fetchBytes("$base/gtfs-rt/full/Alerts.pb?key=$k")
@@ -103,8 +103,8 @@ class RealtimeRepository(
 
     /** Előrejelzett indulások a megadott megállókhoz (GTFS stop_id-k). */
     suspend fun arrivals(stopIds: List<String>, minutesAfter: Int = 60): Live<Map<String, RtStopTime>> {
-        val k = key() ?: return Live.NoKey
         if (!connectivity.isOnline) return Live.Offline
+        val k = key() ?: return Live.NoKey
         return guard {
             val maps = coroutineScope {
                 stopIds.take(10).map { sid -> async { arrivalsForStop(k, sid, minutesAfter) } }.awaitAll()

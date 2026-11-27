@@ -74,7 +74,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
         c.settings.update { it.copy(onboardingDone = true) }
         hu.bkkmenetrend.work.AlertCheckWorker.schedule(c.context, true)
         hu.bkkmenetrend.work.OfflinePackageWorker.scheduleAuto(c.context, true, true)
-        onDone()
+        // A navigáció csak a fő szálon történhet (a DataStore más szálon térhet vissza).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone() }
     }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars).padding(24.dp)) {

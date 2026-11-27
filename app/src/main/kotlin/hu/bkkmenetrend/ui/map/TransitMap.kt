@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -108,8 +109,9 @@ fun TransitMap(
     val vehicleClick by rememberUpdatedState(onVehicleClick)
     val idle by rememberUpdatedState(onCameraIdle)
 
+    if (!MapSupport.enabled) { MapPlaceholder(modifier); return }
     val mapView = remember {
-        MapView(context).apply {
+        runCatching { MapView(context) }.getOrNull()?.apply {
             onCreate(null)
             var triedLight = false
             addOnDidFailLoadingMapListener {
@@ -150,6 +152,7 @@ fun TransitMap(
             }
         }
     }
+    if (mapView == null) { MapPlaceholder(modifier); return }
 
     // Stílus betöltése (online stílus, hiba esetén helyi tartalék).
     holder.note = { basemapNote = it }
@@ -385,4 +388,16 @@ fun fallbackStyle(dark: Boolean, mbtilesPath: String): String {
       {"id":"road-major","type":"line","source":"openmaptiles","source-layer":"transportation","filter":["in","class","primary","secondary","trunk","motorway"],"paint":{"line-color":"$major","line-width":["interpolate",["linear"],["zoom"],10,1,17,12]}}
      ]}
     """.trimIndent()
+}
+
+/** A natív térképmotor elérhetősége (teszteken és nem támogatott eszközön kikapcsolható). */
+object MapSupport {
+    @Volatile var enabled = true
+}
+
+@Composable
+private fun MapPlaceholder(modifier: Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Text("Térkép", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.flow.collectAsStateWithLifecycle(initialValue = null as Settings?)
             val s = settings ?: return@setContent
-            BkkTheme(dark = isDark(s.theme)) {
+            BkkTheme(dark = isDark(s.theme), appearance = s.appearance) {
                 AppRoot(settings = s, pendingRoute = pendingRoute)
             }
         }

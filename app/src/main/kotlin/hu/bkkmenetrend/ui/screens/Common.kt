@@ -53,23 +53,9 @@ fun nowTicker(periodMs: Long = 20_000): Long {
     return s.longValue
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppTopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
-        title = {
-            androidx.compose.foundation.layout.Column {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        navigationIcon = {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Vissza") }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-    )
+fun AppTopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null, large: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+    hu.bkkmenetrend.ui.components.IosTopBar(title, onBack, subtitle, large, actions)
 }
 
 /** Megjeleníti a tartalmat, ha a menetrend betöltődött; addig töltésjelzőt mutat. */
@@ -87,7 +73,7 @@ fun WithTimetable(content: @Composable (TimetableState.Ready) -> Unit) {
 
 fun TimetableState.Ready.statusText(): String = when (freshness()) {
     Freshness.EXPIRED -> "Menetrend lejárt"
-    else -> "Menetrend: " + Fmt.ago(meta.compiledAtMillis)
+    else -> "Menetrend frissítve: " + Fmt.ago(meta.compiledAtMillis)
 }
 
 fun TimetableState.Ready.needsWarning() = freshness() == Freshness.STALE || freshness() == Freshness.EXPIRED
