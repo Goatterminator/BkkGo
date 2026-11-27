@@ -88,3 +88,16 @@ class RouterTest {
         assertTrue(deps.zipWithNext().all { (a, b) -> a.epochSec <= b.epochSec })
     }
 }
+
+class EstimateTest {
+    private val file = java.io.File("../app/src/main/assets/timetable.bin")
+    @org.junit.jupiter.api.Test fun metroEstimates() {
+        if (!file.exists()) return
+        val idx = TransitIndex(file.inputStream().use { TimetableIO.read(it) })
+        val t = serviceDayStartEpoch(idx.tt.meta.startDay + 2) + 8 * 3600
+        val est = idx.estimatedPositions(t) { it.mode == Mode.METRO }
+        println("Metró becslés 8:00-kor: " + est.groupBy { idx.tt.routes[it.routeIndex].shortName }.mapValues { it.value.size })
+        kotlin.test.assertTrue(est.size > 20)
+        kotlin.test.assertTrue(est.all { it.lat in 47.3..47.7 && it.lon in 18.9..19.3 })
+    }
+}

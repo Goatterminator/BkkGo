@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.bkkmenetrend.core.Geo
+import hu.bkkmenetrend.core.estimatedPositions
 import hu.bkkmenetrend.data.Settings
 import hu.bkkmenetrend.data.realtime.Live
 import hu.bkkmenetrend.data.realtime.Vehicle
@@ -66,6 +67,8 @@ fun MapScreen(nav: Nav, settings: Settings) {
     var showVehicles by remember { mutableStateOf(true) }
     var vehicles by remember { mutableStateOf<List<Vehicle>>(emptyList()) }
     var liveNote by remember { mutableStateOf<String?>(null) }
+    var estTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5_000); estTick++ } }
     val collectedList by c.games.collected.collectAsStateWithLifecycle(emptyList())
     val collectedKeys = remember(collectedList) { collectedList.map { it.key }.toSet() }
 
@@ -106,19 +109,30 @@ fun MapScreen(nav: Nav, settings: Settings) {
                         else MapStop(g.key, g.name, t.stops.lat[s], t.stops.lon[s], g.routes.firstOrNull()?.let { t.routes[it].color } ?: 0xFF2F5DA8.toInt())
                     }
             }
-            val shownVehicles = remember(vehicles, center, zoom) {
+            // Metrók: föld alatt nincs élő pozíció, ezért menetrend alapján becsüljük (jelölve).
+            val estimates = remember(estTick, tt, showVehicles) {
+                if (!showVehicles) emptyList() else
+                    tt.index.estimatedPositions(System.currentTimeMillis() / 1000) { it.mode == hu.bkkmenetrend.core.Mode.METRO }
+            }
+            val shownVehicles = remember(vehicles, estimates, center, zoom) {
                 val r = if (zoom < 13) 6000.0 else 3000.0
-                vehicles.filter { Geo.distance(it.lat, it.lon, center.first, center.second) < r }.take(300).mapNotNull { v ->
+                val live = vehicles.filter { Geo.distance(it.lat, it.lon, center.first, center.second) < r }.take(300).mapNotNull { v ->
                     val ri = t.routeIndexById[v.routeId] ?: return@mapNotNull null
                     val route = t.routes[ri]
                     MapVehicle(v.tripId.ifEmpty { v.id }, v.lat, v.lon, v.bearing, route.color, route.textColor, route.shortName, route.mode)
                 }
+                val liveRoutes = live.map { it.label }.toSet()
+                val est = estimates.filter { t.routes[it.routeIndex].shortName !in liveRoutes }.map { e ->
+                    val route = t.routes[e.routeIndex]
+                    MapVehicle("est:" + e.tripId, e.lat, e.lon, e.bearing, route.color, route.textColor, route.shortName, route.mode, estimated = true)
+                }
+                live + est
             }
             TransitMap(
                 Modifier.fillMaxSize(), camera = cam, stops = stops, vehicles = shownVehicles, me = me,
                 enable3d = settings.map3d, offlineMapPath = settings.offlineMapPath,
                 onStopClick = { nav.to(Dest.stop(it)) },
-                onVehicleClick = { id -> if (t.tripLocator.containsKey(id)) nav.to(Dest.trip(id)) },
+                onVehicleClick = { raw -> val id = raw.removePrefix("est:"); if (t.tripLocator.containsKey(id)) nav.to(Dest.trip(id)) },
                 onCameraIdle = { lat, lon, z -> center = lat to lon; zoom = z },
                 // állapotsor + a felső gombsor magassága: az iránytű a gombok mellé, jobbra kerül
                 compassTop = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -133,7 +147,8 @@ fun MapScreen(nav: Nav, settings: Settings) {
                 FilterChip(selected = settings.map3d, onClick = { scope.launch { c.settings.update { it.copy(map3d = !it.map3d) } } },
                     label = { Text("3D") }, leadingIcon = { Icon(Icons.Filled.Layers, null) })
             }
-            val note = liveNote ?: if (zoom < 14) "Nagyíts rá a megállók megjelenítéséhez" else null
+            val note = listOfNotNull(liveNote ?: if (zoom < 14) "Nagyíts rá a megállók megjelenítéséhez" else null,
+                if (showVehicles) "metrók: menetrend szerinti becslés" else null).joinToString(" · ").ifBlank { null }
             if (note != null || (showVehicles && vehicles.isNotEmpty())) {
                 Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     modifier = Modifier.padding(top = 6.dp)) {

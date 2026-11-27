@@ -253,3 +253,43 @@ class TransitIndex(val tt: Timetable) {
         }
     }
 }
+
+/** Menetrend alapján becsült járműhelyzet (NEM valós idejű). */
+class EstimatedVehicle(val tripId: String, val routeIndex: Int, val lat: Double, val lon: Double, val bearing: Float)
+
+/**
+ * Az adott pillanatban menetrend szerint úton lévő járatok becsült helyzete (megállók közötti
+ * lineáris interpolációval). Föld alatti járművekhez (metró) használjuk, amelyekről nincs élő pozíció.
+ */
+fun TransitIndex.estimatedPositions(nowEpoch: Long, routeFilter: (Route) -> Boolean): List<EstimatedVehicle> {
+    val (today, _) = nowServiceTime(nowEpoch)
+    val out = ArrayList<EstimatedVehicle>()
+    for (pi in tt.patterns.indices) {
+        val p = tt.patterns[pi]
+        if (!routeFilter(tt.routes[p.routeIndex])) continue
+        val n = p.stops.size
+        for (day in today - 1..today) {
+            if (!coversDay(day)) continue
+            val t = (nowEpoch - serviceDayStartEpoch(day)).toInt()
+            for (trip in 0 until p.tripCount) {
+                val start = tt.tripDep(p, trip, 0)
+                if (start > t) break // indulás szerint rendezett
+                val end = tt.tripArr(p, trip, n - 1)
+                if (t > end || !serviceActive(p.tripService[trip], day)) continue
+                // szakasz keresése
+                var i = 0
+                while (i < n - 1 && tt.tripArr(p, trip, i + 1) <= t) i++
+                val a = p.stops[i]; val b = p.stops[(i + 1).coerceAtMost(n - 1)]
+                val dep = tt.tripDep(p, trip, i); val arr = tt.tripArr(p, trip, (i + 1).coerceAtMost(n - 1))
+                val f = if (t <= dep || arr <= dep) 0.0 else ((t - dep).toDouble() / (arr - dep)).coerceIn(0.0, 1.0)
+                val la = tt.stops.lat[a] + (tt.stops.lat[b] - tt.stops.lat[a]) * f
+                val lo = tt.stops.lon[a] + (tt.stops.lon[b] - tt.stops.lon[a]) * f
+                val dy = tt.stops.lat[b] - tt.stops.lat[a]
+                val dx = (tt.stops.lon[b] - tt.stops.lon[a]) * kotlin.math.cos(Math.toRadians(la))
+                val bearing = ((Math.toDegrees(kotlin.math.atan2(dx, dy)) + 360.0) % 360.0).toFloat()
+                out += EstimatedVehicle(p.tripIds[trip], p.routeIndex, la, lo, bearing)
+            }
+        }
+    }
+    return out
+}

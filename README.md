@@ -6,7 +6,7 @@ Natív Android-alkalmazás (Kotlin + Jetpack Compose) Budapest közösségi köz
 
 ## Letöltés (APK)
 
-**[release/BKK-Menetrend-1.3.1.apk](release/BKK-Menetrend-1.3.1.apk)** (~27 MB, Android 8.0+, ARM telefonok)
+**[release/BKK-Menetrend-1.3.2.apk](release/BKK-Menetrend-1.3.2.apk)** (~27 MB, Android 8.0+, ARM telefonok)
 
 GitHubon a fájl oldalán a **„View raw”** gombbal tölthető le. Frissítésként telepíthető a korábbi verziók fölé.
 
@@ -113,6 +113,7 @@ app/         Android: Compose UI, Room (kedvencek), DataStore (beállítások), 
 
 ## Változások
 
+- **1.3.2**: A BKK élő adataiban nincs pozíció a föld alatti metrókra, ezért a metrók helyzetét a menetrendből becsüljük (megállók közötti interpoláció). Jelölés: áttetsző, szaggatott keretes jelvény és „metrók: menetrend szerinti becslés” felirat; ha egy metróvonalra élő pozíció érkezik, az élvez elsőbbséget. Offline is működik.
 - **1.3.1**: Metrók is 3D-ben a térképen: hosszú, tagolt szerelvények a vonal színében, áttetszően (a föld alatt járnak); az M1 rövidebb. Csak ha a BKK valós idejű adata tartalmazza a pozíciójukat.
 - **1.3.0**: Részletes 3D járműmodellek a térképen (ablaksor oszlopokkal, ajtók, kerekek, lámpák, viszonylatjelző, csuklók, klíma, villamos-pantográf, troli-rudak); csak közeli, képernyő körüli járművekre a gyorsaságért. Az iránytű lejjebb került, nem takarja az állapotsor.
 - **1.2.0**: Térkép: közelről (kb. 16-os nagyítástól) a járművek 3D testként, menetirányba fordítva, a vonal színében; távolról a számos jelvény marad. Éjszakai járat: magasabb kamera, látható tető, finomabb út.

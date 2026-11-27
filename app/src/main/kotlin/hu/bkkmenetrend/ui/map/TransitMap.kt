@@ -61,6 +61,8 @@ data class MapLine(val color: Int, val lats: DoubleArray, val lons: DoubleArray,
 data class MapVehicle(
     val id: String, val lat: Double, val lon: Double, val bearing: Float?,
     val color: Int, val textColor: Int, val label: String, val mode: Mode,
+    /** Menetrend alapján becsült (nem élő) helyzet — másképp jelöljük. */
+    val estimated: Boolean = false,
 )
 
 /** Kamerakérés: a `token` változásakor a térkép odaugrik. */
@@ -338,9 +340,9 @@ private fun applyData(
         }
     }))
     val feats = vehicles.map { v ->
-        val img = "veh-${colorHex(v.color)}-${v.label}-${v.bearing != null}"
+        val img = "veh-${colorHex(v.color)}-${v.label}-${v.bearing != null}-${v.estimated}"
         if (img !in h.images) {
-            style.addImage(img, vehicleBitmap(context, v.color, v.textColor, v.label, v.bearing != null))
+            style.addImage(img, vehicleBitmap(context, v.color, v.textColor, v.label, v.bearing != null, v.estimated))
             h.images += img
         }
         Feature.fromGeometry(Point.fromLngLat(v.lon, v.lat)).apply {
@@ -360,7 +362,7 @@ private fun applyData(
  * Jármű ikon: lekerekített jelvény a vonalszámmal, alatta irány-nyíl, finom árnyékkal
  * (3D nézetben a térképsíkra fektetve térbeli hatást ad).
  */
-private fun vehicleBitmap(context: Context, color: Int, textColor: Int, label: String, arrow: Boolean): Bitmap {
+private fun vehicleBitmap(context: Context, color: Int, textColor: Int, label: String, arrow: Boolean, estimated: Boolean = false): Bitmap {
     val d = context.resources.displayMetrics.density
     val size = (46 * d).toInt()
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -376,10 +378,12 @@ private fun vehicleBitmap(context: Context, color: Int, textColor: Int, label: S
     }
     p.color = 0x55000000
     c.drawCircle(cx + 1.2f * d, cy + 2f * d, 14 * d, p)
-    p.color = color
+    p.color = if (estimated) (color and 0x00FFFFFF) or (0xB0 shl 24) else color
     c.drawCircle(cx, cy, 14 * d, p)
     p.style = Paint.Style.STROKE; p.strokeWidth = 2 * d; p.color = 0xFFFFFFFF.toInt()
+    if (estimated) p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4 * d, 3 * d), 0f)
     c.drawCircle(cx, cy, 14 * d, p)
+    p.pathEffect = null
     p.style = Paint.Style.FILL; p.color = textColor
     p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     p.textAlign = Paint.Align.CENTER
