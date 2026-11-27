@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BKK Menetrend</string>
+    <string name="channel_reminders">Indulási emlékeztetők</string>
+    <string name="channel_alerts">Forgalmi változások</string>
+    <string name="channel_downloads">Offline csomag letöltése</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Egyszerű, saját ikon: lekerekített villamos/busz elölnézet. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M40,32h28a8,8 0,0 1,8 8v26a6,6 0,0 1,-6 6h-32a6,6 0,0 1,-6 -6v-26a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#2F5DA8"
+        android:pathData="M39,40h30a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-10a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#2F5DA8"
+        android:pathData="M42,63m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#2F5DA8"
+        android:pathData="M66,63m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#FFD23F"
+        android:pathData="M44,72h6l-3,8h-6zM58,72h6l3,8h-6z" />
+</vector>
