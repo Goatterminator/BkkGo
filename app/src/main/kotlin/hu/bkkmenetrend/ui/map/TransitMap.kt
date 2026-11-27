@@ -151,7 +151,7 @@ fun TransitMap(
                 }
                 map.addOnMapClickListener { point ->
                     val sp = map.projection.toScreenLocation(point)
-                    val v = map.queryRenderedFeatures(RectF(sp.x - 20, sp.y - 20, sp.x + 20, sp.y + 20), "veh-icons", "veh-3d-layer").firstOrNull()
+                    val v = map.queryRenderedFeatures(RectF(sp.x - 20, sp.y - 20, sp.x + 20, sp.y + 20), "veh-icons", "veh-3d-layer", "veh-3d-metro").firstOrNull()
                     if (v != null) { vehicleClick(v.getStringProperty("id")); return@addOnMapClickListener true }
                     val box = RectF(sp.x - 24, sp.y - 24, sp.x + 24, sp.y + 24)
                     val f = map.queryRenderedFeatures(box, "stops-circle").firstOrNull()
@@ -280,7 +280,14 @@ private fun onStyle(context: Context, h: MapHolder, style: Style, dark: Boolean,
         P.fillExtrusionHeight(Expression.get("top")),
         P.fillExtrusionOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15.3, 0f), Expression.stop(15.9, 1f))),
         P.fillExtrusionVerticalGradient(true),
-    ).also { it.minZoom = 15.3f })
+    ).withFilter(Expression.neq(Expression.get("metro"), Expression.literal(true))).also { it.minZoom = 15.3f })
+    // A metró a föld alatt jár: áttetszően rajzoljuk, mintha „átlátszana” a felszínen.
+    style.addLayer(FillExtrusionLayer("veh-3d-metro", "veh-3d").withProperties(
+        P.fillExtrusionColor(Expression.get("c")),
+        P.fillExtrusionBase(Expression.get("base")),
+        P.fillExtrusionHeight(Expression.get("top")),
+        P.fillExtrusionOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15.3, 0f), Expression.stop(15.9, 0.55f))),
+    ).withFilter(Expression.eq(Expression.get("metro"), Expression.literal(true))).also { it.minZoom = 15.3f })
     style.addLayer(SymbolLayer("veh-icons", "vehicles").withProperties(
         P.iconImage(Expression.get("img")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
@@ -442,11 +449,10 @@ private fun update3d(h: MapHolder) {
     if (cam.zoom < 15.0 || target == null) { src.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>())); return }
     val radius = if (cam.zoom >= 17) 700.0 else 1500.0
     val feats = h.lastVehicles.asSequence()
-        .filter { it.mode != Mode.METRO }
         .map { it to hu.bkkmenetrend.core.Geo.distance(it.lat, it.lon, target.latitude, target.longitude) }
         .filter { it.second < radius }
         .sortedBy { it.second }.take(80)
-        .flatMap { (v, _) -> VehicleModel.build(v.id, v.lat, v.lon, v.bearing, v.mode, colorHex(v.color), colorHex(darken(v.color))).asSequence() }
+        .flatMap { (v, _) -> VehicleModel.build(v.id, v.lat, v.lon, v.bearing, v.mode, colorHex(v.color), colorHex(darken(v.color)), v.label).asSequence() }
         .toList()
     src.setGeoJson(FeatureCollection.fromFeatures(feats))
 }

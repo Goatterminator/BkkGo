@@ -28,7 +28,10 @@ object VehicleModel {
 
     private data class Spec(val length: Double, val width: Double, val height: Double, val sections: Int, val doors: Int, val axles: List<Double>)
 
-    private fun spec(mode: Mode): Spec = when (mode) {
+    private fun spec(mode: Mode, label: String): Spec = when (mode) {
+        // M1: rövid, kis szelvényű „Földalatti”; a többi metró hosszú, 5-6 kocsis szerelvény
+        Mode.METRO -> if (label == "M1") Spec(30.0, 2.3, 2.9, 3, 6, listOf(-12.5, -3.0, 3.0, 12.5))
+            else Spec(84.0, 2.8, 3.6, 6, 12, listOf(-38.0, -30.0, -24.0, -16.0, -10.0, -2.0, 2.0, 10.0, 16.0, 24.0, 30.0, 38.0))
         // Hosszú, alacsonypadlós villamos 5 szekcióval
         Mode.TRAM -> Spec(32.0, 2.4, 3.4, 5, 6, listOf(-13.5, -6.5, 0.0, 6.5, 13.5))
         Mode.SUBURBAN_RAIL, Mode.RAIL -> Spec(42.0, 2.9, 3.7, 3, 6, listOf(-18.5, -12.0, -1.5, 1.5, 12.0, 18.5))
@@ -38,8 +41,9 @@ object VehicleModel {
     }
 
     /** Elemek egy járműhöz. `bearing` fokban (észak = 0, óramutató szerint). */
-    fun build(id: String, lat: Double, lon: Double, bearing: Float?, mode: Mode, color: String, roof: String): List<Feature> {
-        val s = spec(mode)
+    fun build(id: String, lat: Double, lon: Double, bearing: Float?, mode: Mode, color: String, roof: String, label: String = ""): List<Feature> {
+        val s = spec(mode, label)
+        val metro = mode == Mode.METRO
         val th = Math.toRadians((bearing ?: 0f).toDouble())
         val fx = sin(th); val fy = cos(th)
         val rx = cos(th); val ry = -sin(th)
@@ -53,6 +57,7 @@ object VehicleModel {
                 addStringProperty("id", id)
                 addNumberProperty("base", base); addNumberProperty("top", top)
                 addStringProperty("c", c)
+                addBooleanProperty("metro", metro)
             }
         }
 
@@ -115,6 +120,11 @@ object VehicleModel {
 
         // tetőberendezések
         when (mode) {
+            Mode.METRO -> {
+                // a metró harmadik sínről kap áramot: nincs áramszedő, csak lapos tetőegységek
+                val sec = L / s.sections
+                for (i in 0 until s.sections) { val c = -hl + sec * (i + 0.5); part(c - 1.5, c + 1.5, -hw + 0.5, hw - 0.5, H, H + 0.2, ROOF_EQ) }
+            }
             Mode.TRAM, Mode.SUBURBAN_RAIL, Mode.RAIL -> {
                 val sec = L / s.sections
                 for (i in 0 until s.sections step 2) {
