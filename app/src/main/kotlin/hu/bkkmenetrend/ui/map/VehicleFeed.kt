@@ -114,7 +114,7 @@ fun rememberVehicleFeed(
                         if (!net.online) "Offline: élő járműadatok nem érhetők el" else if (!settings.hasApiKey) "Élő járművekhez API-kulcs kell" else null
                     else -> null
                 }
-                VehicleFeed(liveVeh + est, liveVeh.size, est.size, note, live.size)
+                VehicleFeed(liveVeh + est, liveVeh.size, est.size, totalLive = live.size, note = note)
             }
             feed = result
             // közelről folyamatosabb mozgás; ha nincs becsült jármű, ritkábban
