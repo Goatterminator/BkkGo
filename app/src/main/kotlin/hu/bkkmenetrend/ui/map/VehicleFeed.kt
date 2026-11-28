@@ -26,6 +26,8 @@ data class VehicleFeed(
     val vehicles: List<MapVehicle> = emptyList(),
     val liveCount: Int = 0,
     val estimatedCount: Int = 0,
+    /** Élő járművek száma az egész hálózaton (nem csak a környéken). */
+    val totalLive: Int = 0,
     /** Felhasználónak szóló magyarázat (pl. „menetrend szerinti becslés”). */
     val note: String? = null,
 )
@@ -112,7 +114,7 @@ fun rememberVehicleFeed(
                         if (!net.online) "Offline: élő járműadatok nem érhetők el" else if (!settings.hasApiKey) "Élő járművekhez API-kulcs kell" else null
                     else -> null
                 }
-                VehicleFeed(liveVeh + est, liveVeh.size, est.size, note)
+                VehicleFeed(liveVeh + est, liveVeh.size, est.size, note, live.size)
             }
             feed = result
             // közelről folyamatosabb mozgás; ha nincs becsült jármű, ritkábban

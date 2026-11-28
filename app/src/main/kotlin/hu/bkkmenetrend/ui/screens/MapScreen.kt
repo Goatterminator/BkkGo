@@ -125,9 +125,9 @@ fun MapScreen(nav: Nav, settings: Settings) {
             if (showVehicles && (note != null || feedNow.liveCount > 0)) {
                 Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     modifier = Modifier.padding(top = 6.dp)) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (feedNow.liveCount > 0) LiveBadge(text = "${feedNow.liveCount} jármű élőben")
-                        note?.let { Text((if (feedNow.liveCount > 0) "  ·  " else "") + it, style = MaterialTheme.typography.labelMedium) }
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        if (feedNow.liveCount > 0) LiveBadge(text = "${feedNow.liveCount} jármű a környéken · ${feedNow.totalLive} élőben összesen")
+                        note?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                     }
                 }
             }
