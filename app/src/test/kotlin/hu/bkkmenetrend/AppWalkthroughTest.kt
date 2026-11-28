@@ -115,6 +115,11 @@ class AppWalkthroughTest {
         waitText("Megállók")
         shot("09_favorites")
 
+        // 5b) Térkép offline, API-kulcs nélkül: menetrend szerinti becsült járművek, egyértelmű jelöléssel
+        text("Térkép").performClick()
+        waitText("menetrend szerinti becslés", substring = true)
+        shot("09b_map_estimated")
+
         // 6) Hírek (offline: nem mutatunk elavult forgalmi adatot)
         text("Hírek").performClick()
         waitText("Nincs internetkapcsolat")

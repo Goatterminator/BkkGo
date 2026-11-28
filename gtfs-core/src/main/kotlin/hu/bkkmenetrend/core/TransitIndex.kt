@@ -257,37 +257,112 @@ class TransitIndex(val tt: Timetable) {
 /** Menetrend alapján becsült járműhelyzet (NEM valós idejű). */
 class EstimatedVehicle(val tripId: String, val routeIndex: Int, val lat: Double, val lon: Double, val bearing: Float)
 
+/** Egy minta geometriája: vonal pontjai, kumulált távolság (m) és a megállók helye a vonal mentén. */
+class PatternGeometry(val lat: DoubleArray, val lon: DoubleArray, val cum: DoubleArray, val stopDist: DoubleArray) {
+    /** Pozíció és irány a vonal mentén `d` méternél. */
+    fun at(d: Double): Triple<Double, Double, Float> {
+        val n = cum.size
+        if (n < 2) return Triple(lat.firstOrNull() ?: 0.0, lon.firstOrNull() ?: 0.0, 0f)
+        val x = d.coerceIn(0.0, cum[n - 1])
+        var lo = 0; var hi = n - 1
+        while (hi - lo > 1) { val m = (lo + hi) ushr 1; if (cum[m] <= x) lo = m else hi = m }
+        val seg = (cum[hi] - cum[lo]).takeIf { it > 0 } ?: 1.0
+        val f = (x - cum[lo]) / seg
+        val la = lat[lo] + (lat[hi] - lat[lo]) * f
+        val lo2 = lon[lo] + (lon[hi] - lon[lo]) * f
+        val dy = lat[hi] - lat[lo]; val dx = (lon[hi] - lon[lo]) * kotlin.math.cos(Math.toRadians(la))
+        return Triple(la, lo2, ((Math.toDegrees(kotlin.math.atan2(dx, dy)) + 360.0) % 360.0).toFloat())
+    }
+}
+
+private val geometryCache = java.util.concurrent.ConcurrentHashMap<Long, PatternGeometry>()
+
+/** A minta geometriája (útvonal-geometria, ha van; különben a megállókat köti össze), gyorsítótárazva. */
+fun TransitIndex.geometry(pi: Int): PatternGeometry = geometryCache.getOrPut((System.identityHashCode(tt).toLong() shl 32) or pi.toLong()) {
+    val p = tt.patterns[pi]
+    val shape = if (p.shapeIndex >= 0) tt.shapes.getOrNull(p.shapeIndex) else null
+    val la: DoubleArray; val lo: DoubleArray
+    if (shape != null && shape.latE6.size >= 2) {
+        la = DoubleArray(shape.latE6.size) { shape.latE6[it] / 1e6 }; lo = DoubleArray(shape.lonE6.size) { shape.lonE6[it] / 1e6 }
+    } else {
+        la = DoubleArray(p.stops.size) { tt.stops.lat[p.stops[it]] }; lo = DoubleArray(p.stops.size) { tt.stops.lon[p.stops[it]] }
+    }
+    val cum = DoubleArray(la.size)
+    for (i in 1 until la.size) cum[i] = cum[i - 1] + Geo.distance(la[i - 1], lo[i - 1], la[i], lo[i])
+    // megállók vetítése a vonalra (sorrendben haladva)
+    val sd = DoubleArray(p.stops.size)
+    var from = 0
+    for (k in p.stops.indices) {
+        val s = p.stops[k]; var best = from; var bd = Double.MAX_VALUE
+        val limit = if (k == p.stops.size - 1) la.size else minOf(la.size, from + 400)
+        for (i in from until limit) {
+            val d = (la[i] - tt.stops.lat[s]).let { it * it } + ((lo[i] - tt.stops.lon[s]) * 0.68).let { it * it }
+            if (d < bd) { bd = d; best = i }
+        }
+        sd[k] = cum[best]; from = best
+    }
+    for (k in 1 until sd.size) if (sd[k] < sd[k - 1]) sd[k] = sd[k - 1]
+    PatternGeometry(la, lo, cum, sd)
+}
+
+private val maxDurationCache = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+private fun TransitIndex.maxDuration(pi: Int): Int = maxDurationCache.getOrPut((System.identityHashCode(tt).toLong() shl 32) or pi.toLong()) {
+    val p = tt.patterns[pi]; var m = 0
+    for (t in 0 until p.tripCount) m = maxOf(m, tt.profiles[p.tripProfile[t]].arr.last())
+    m
+}
+
 /**
- * Az adott pillanatban menetrend szerint úton lévő járatok becsült helyzete (megállók közötti
- * lineáris interpolációval). Föld alatti járművekhez (metró) használjuk, amelyekről nincs élő pozíció.
+ * Az adott pillanatban menetrend szerint úton lévő járatok becsült helyzete, az útvonal
+ * geometriája mentén interpolálva (megállóban a menetrend szerinti ideig áll). NEM valós idejű.
+ * `bbox`: (minLat, minLon, maxLat, maxLon) — csak az ebbe eső minták számítódnak.
  */
-fun TransitIndex.estimatedPositions(nowEpoch: Long, routeFilter: (Route) -> Boolean): List<EstimatedVehicle> {
-    val (today, _) = nowServiceTime(nowEpoch)
+fun TransitIndex.estimatedPositions(
+    nowEpoch: Long,
+    bbox: DoubleArray? = null,
+    routeFilter: (Route) -> Boolean,
+): List<EstimatedVehicle> {
+    val nowSec = nowEpoch
+    val (today, _) = nowServiceTime(nowSec)
     val out = ArrayList<EstimatedVehicle>()
+    val frac = (System.currentTimeMillis() % 1000) / 1000.0
     for (pi in tt.patterns.indices) {
         val p = tt.patterns[pi]
         if (!routeFilter(tt.routes[p.routeIndex])) continue
         val n = p.stops.size
+        if (n < 2) continue
+        if (bbox != null) {
+            var inside = false
+            for (s in p.stops) if (tt.stops.lat[s] in bbox[0]..bbox[2] && tt.stops.lon[s] in bbox[1]..bbox[3]) { inside = true; break }
+            if (!inside) continue
+        }
+        var geo: PatternGeometry? = null
         for (day in today - 1..today) {
             if (!coversDay(day)) continue
-            val t = (nowEpoch - serviceDayStartEpoch(day)).toInt()
-            for (trip in 0 until p.tripCount) {
-                val start = tt.tripDep(p, trip, 0)
-                if (start > t) break // indulás szerint rendezett
-                val end = tt.tripArr(p, trip, n - 1)
-                if (t > end || !serviceActive(p.tripService[trip], day)) continue
-                // szakasz keresése
-                var i = 0
-                while (i < n - 1 && tt.tripArr(p, trip, i + 1) <= t) i++
-                val a = p.stops[i]; val b = p.stops[(i + 1).coerceAtMost(n - 1)]
-                val dep = tt.tripDep(p, trip, i); val arr = tt.tripArr(p, trip, (i + 1).coerceAtMost(n - 1))
-                val f = if (t <= dep || arr <= dep) 0.0 else ((t - dep).toDouble() / (arr - dep)).coerceIn(0.0, 1.0)
-                val la = tt.stops.lat[a] + (tt.stops.lat[b] - tt.stops.lat[a]) * f
-                val lo = tt.stops.lon[a] + (tt.stops.lon[b] - tt.stops.lon[a]) * f
-                val dy = tt.stops.lat[b] - tt.stops.lat[a]
-                val dx = (tt.stops.lon[b] - tt.stops.lon[a]) * kotlin.math.cos(Math.toRadians(la))
-                val bearing = ((Math.toDegrees(kotlin.math.atan2(dx, dy)) + 360.0) % 360.0).toFloat()
-                out += EstimatedVehicle(p.tripIds[trip], p.routeIndex, la, lo, bearing)
+            val t = (nowSec - serviceDayStartEpoch(day)) + frac
+            var trip = TransitIndex.lowerBound(p.tripStart, (t - maxDuration(pi) - 1).toInt())
+            while (trip < p.tripCount) {
+                val start = p.tripStart[trip]
+                if (start > t) break
+                val prof = tt.profiles[p.tripProfile[trip]]
+                val end = start + prof.arr[n - 1]
+                if (t <= end && serviceActive(p.tripService[trip], day)) {
+                    var i = 0
+                    while (i < n - 1 && start + prof.arr[i + 1] <= t) i++
+                    val g = geo ?: geometry(pi).also { geo = it }
+                    val dep = start + prof.dep[i]
+                    val d = if (i >= n - 1 || t <= dep) g.stopDist[i] else {
+                        val arr = start + prof.arr[i + 1]
+                        val f = ((t - dep) / (arr - dep).coerceAtLeast(1)).coerceIn(0.0, 1.0)
+                        // finom gyorsulás/lassulás a megállók között
+                        val eased = f * f * (3 - 2 * f)
+                        g.stopDist[i] + (g.stopDist[i + 1] - g.stopDist[i]) * eased
+                    }
+                    val (la, lo, b) = g.at(d)
+                    if (bbox == null || (la in bbox[0]..bbox[2] && lo in bbox[1]..bbox[3]))
+                        out += EstimatedVehicle(p.tripIds[trip], p.routeIndex, la, lo, b)
+                }
+                trip++
             }
         }
     }

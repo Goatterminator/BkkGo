@@ -53,6 +53,8 @@ data class Settings(
     val wifiOnly: Boolean = true,
     val includeShapes: Boolean = true,
     val autoUpdate: Boolean = true,
+    /** Menetrend alapján becsült járműpozíciók, ha nincs élő adat (offline / kulcs nélkül). */
+    val estimatedVehicles: Boolean = true,
     val offlineMapPath: String = "",
     val lastAlertCheck: Long = 0,
     val appearance: Appearance = Appearance(),
@@ -76,6 +78,7 @@ class SettingsRepository(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val shapes = booleanPreferencesKey("include_shapes")
         val auto = booleanPreferencesKey("auto_update")
+        val est = booleanPreferencesKey("estimated_vehicles")
         val mapPath = stringPreferencesKey("offline_map_path")
         val lastAlertCheck = longPreferencesKey("last_alert_check")
         val seenAlerts = stringSetPreferencesKey("seen_alerts")
@@ -104,6 +107,7 @@ class SettingsRepository(private val context: Context) {
         wifiOnly = this[K.wifiOnly] ?: true,
         includeShapes = this[K.shapes] ?: true,
         autoUpdate = this[K.auto] ?: true,
+        estimatedVehicles = this[K.est] ?: true,
         offlineMapPath = this[K.mapPath] ?: "",
         lastAlertCheck = this[K.lastAlertCheck] ?: 0,
         appearance = Appearance(
@@ -132,6 +136,7 @@ class SettingsRepository(private val context: Context) {
             p[K.wifiOnly] = n.wifiOnly
             p[K.shapes] = n.includeShapes
             p[K.auto] = n.autoUpdate
+            p[K.est] = n.estimatedVehicles
             p[K.mapPath] = n.offlineMapPath
             p[K.lastAlertCheck] = n.lastAlertCheck
             p[K.accent] = n.appearance.accent

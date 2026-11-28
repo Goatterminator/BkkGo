@@ -74,11 +74,10 @@ fun RouteScreen(nav: Nav, settings: Settings, routeId: String, dirArg: Int) {
         val pi = main.getOrNull(tab) ?: return@WithTimetable
         val p = t.patterns[pi]
         val isFav = favs.any { it.routeId == route.id }
-        var vehicles by remember { mutableStateOf(emptyList<Vehicle>()) }
-        produceTicking(listOf(route.id, net.online), 15_000) {
-            vehicles = (c.realtime.vehicles() as? Live.Ok)?.data?.filter { it.routeId == route.id }.orEmpty()
-        }
         val line = remember(pi) { patternPath(t, pi) }
+        val mid = line.lats.size / 2
+        val feed = hu.bkkmenetrend.ui.map.rememberVehicleFeed(tt, settings, true, line.lats[mid] to line.lons[mid], 40_000.0, 13.0,
+            routeFilter = { it == ri })
 
         Column(Modifier.fillMaxSize()) {
             AppTopBar("${route.shortName} — ${route.mode.labelHu}", onBack = nav::back, subtitle = route.longName) {
@@ -96,15 +95,15 @@ fun RouteScreen(nav: Nav, settings: Settings, routeId: String, dirArg: Int) {
                 camera = CameraRequest(line.lats[0], line.lons[0], 13.0, token = pi, bounds = line.lats.indices.map { line.lats[it] to line.lons[it] }),
                 stops = p.stops.map { s -> MapStop(t.stops.ids[s], t.stops.names[s], t.stops.lat[s], t.stops.lon[s], route.color) },
                 lines = listOf(line),
-                vehicles = vehicles.map { MapVehicle(it.id, it.lat, it.lon, it.bearing, route.color, route.textColor, route.shortName, route.mode) },
+                vehicles = feed.vehicles,
                 enable3d = settings.map3d, offlineMapPath = settings.offlineMapPath,
                 onStopClick = { id -> t.stopIndexById[id]?.let { nav.to(Dest.stop(tt.index.groupOf(it).key)) } },
             )
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBadge(route, large = true)
                 Spacer(Modifier.width(10.dp))
-                if (vehicles.isNotEmpty()) LiveBadge(text = "${vehicles.size} jármű élőben a térképen")
-                else Text(if (net.online) "${p.stops.size} megálló" else "Offline: élő járműadatok nem érhetők el",
+                if (feed.liveCount > 0) LiveBadge(text = "${feed.liveCount} jármű élőben a térképen")
+                else Text(feed.note?.let { "${feed.estimatedCount} jármű · $it" } ?: "${p.stops.size} megálló",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LazyColumn(Modifier.fillMaxSize()) {

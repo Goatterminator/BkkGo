@@ -71,10 +71,11 @@ fun TripScreen(nav: Nav, settings: Settings, tripId: String, stopPos: Int, dayAr
         val p = t.patterns[pi]
         val route = t.routes[p.routeIndex]
         val day = if (dayArg >= 0) dayArg else nowServiceTime().first
-        var vehicle by remember { mutableStateOf<Vehicle?>(null) }
-        produceTicking(listOf(tripId, net.online), 15_000) {
-            vehicle = (c.realtime.vehicles() as? Live.Ok)?.data?.firstOrNull { it.tripId == tripId }
-        }
+        val feed = hu.bkkmenetrend.ui.map.rememberVehicleFeed(tt, settings, true, t.stops.lat[p.stops[0]] to t.stops.lon[p.stops[0]], 60_000.0, 14.0,
+            routeFilter = { it == p.routeIndex }, tripFilter = tripId)
+        val mv = feed.vehicles.firstOrNull()
+        val vehicle = mv?.let { Vehicle(it.id, "", "", tripId, route.id, it.lat, it.lon, it.bearing, if (it.estimated) 0L else System.currentTimeMillis() / 1000, "") }
+        val estimated = mv?.estimated == true
         val now = nowTicker(15_000)
         val line = remember(pi) { patternPath(t, pi) }
         val list = rememberLazyListState()
@@ -85,11 +86,11 @@ fun TripScreen(nav: Nav, settings: Settings, tripId: String, stopPos: Int, dayAr
             }
             TransitMap(
                 Modifier.fillMaxWidth().height(220.dp),
-                camera = vehicle?.let { CameraRequest(it.lat, it.lon, 14.5, token = 1) }
+                camera = vehicle?.let { CameraRequest(it.lat, it.lon, 15.5, token = 1) }
                     ?: CameraRequest(line.lats[0], line.lons[0], 13.0, token = 0, bounds = line.lats.indices.map { line.lats[it] to line.lons[it] }),
                 stops = p.stops.mapIndexed { i, s -> MapStop(t.stops.ids[s], t.stops.names[s], t.stops.lat[s], t.stops.lon[s], route.color, i == stopPos) },
                 lines = listOf(line),
-                vehicles = listOfNotNull(vehicle?.let { MapVehicle(it.id, it.lat, it.lon, it.bearing, route.color, route.textColor, route.shortName, route.mode) }),
+                vehicles = listOfNotNull(mv),
                 enable3d = settings.map3d, offlineMapPath = settings.offlineMapPath,
                 onStopClick = { id -> t.stopIndexById[id]?.let { nav.to(Dest.stop(tt.index.groupOf(it).key)) } },
             )
@@ -97,7 +98,9 @@ fun TripScreen(nav: Nav, settings: Settings, tripId: String, stopPos: Int, dayAr
                 LineBadge(route, large = true)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    if (vehicle != null) LiveBadge(text = "élő járműpozíció · ${Fmt.ago(vehicle!!.timestamp * 1000)}")
+                    if (vehicle != null && !estimated) LiveBadge(text = "élő járműpozíció")
+                    else if (vehicle != null) Text("Becsült helyzet a menetrend alapján (nem élő adat)",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else Text(if (net.online) "Élő pozíció nem elérhető ehhez a járathoz" else "Offline: csak menetrend szerinti adatok",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     vehicle?.label?.takeIf { it.isNotBlank() }?.let {

@@ -96,6 +96,12 @@ class EstimateTest {
         val idx = TransitIndex(file.inputStream().use { TimetableIO.read(it) })
         val t = serviceDayStartEpoch(idx.tt.meta.startDay + 2) + 8 * 3600
         val est = idx.estimatedPositions(t) { it.mode == Mode.METRO }
+        val t0 = System.currentTimeMillis()
+        val all = idx.estimatedPositions(t) { true }
+        println("Összes becsült jármű: ${all.size} (${System.currentTimeMillis() - t0} ms)")
+        val t1 = System.currentTimeMillis()
+        val box = idx.estimatedPositions(t, doubleArrayOf(47.49, 19.03, 47.51, 19.07)) { true }
+        println("Belváros dobozban: ${box.size} (${System.currentTimeMillis() - t1} ms)")
         println("Metró becslés 8:00-kor: " + est.groupBy { idx.tt.routes[it.routeIndex].shortName }.mapValues { it.value.size })
         kotlin.test.assertTrue(est.size > 20)
         kotlin.test.assertTrue(est.all { it.lat in 47.3..47.7 && it.lon in 18.9..19.3 })

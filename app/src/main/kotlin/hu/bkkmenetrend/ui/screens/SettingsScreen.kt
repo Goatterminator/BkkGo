@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.ViewInAr
 import hu.bkkmenetrend.ui.nav.Dest
 import hu.bkkmenetrend.ui.nav.Nav
@@ -81,6 +82,15 @@ fun SettingsScreen(nav: Nav, settings: Settings) {
                 Hairline(62.dp)
                 SwitchRow("3D térképnézet", "Döntött nézet 3D épületekkel; gyengébb készüléken kikapcsolva gyorsabb.", settings.map3d,
                     icon = Icons.Filled.ViewInAr, iconTint = Color(0xFF5856D6)) { v -> scope.launch { c.settings.update { it.copy(map3d = v) } } }
+            }
+
+            SectionHeader("Járművek a térképen")
+            GroupedCard {
+                SwitchRow("Becsült járműpozíciók",
+                    "Ha nincs élő adat (nincs API-kulcs vagy internet), a járművek helyzetét a menetrendből számoljuk, és folyamatosan mozognak a térképen — 3D-ben is. Mindig „becslés”-ként jelöljük.",
+                    settings.estimatedVehicles, icon = Icons.Filled.Route, iconTint = Color(0xFF34C759)) { v ->
+                    scope.launch { c.settings.update { it.copy(estimatedVehicles = v) } }
+                }
             }
 
             SectionHeader("Utazás")
